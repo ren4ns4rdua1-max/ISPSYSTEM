@@ -33,7 +33,7 @@ class Technician extends Model
 
     public function isEmailVerified(): bool
     {
-        return $this->email_verified_at !== null;
+        return true;
     }
 
     /**
@@ -42,6 +42,14 @@ class Technician extends Model
     public function jobs(): HasMany
     {
         return $this->hasMany(InstallationJob::class)->latest();
+    }
+
+    /**
+     * Get notifications for this technician.
+     */
+    public function notifications(): HasMany
+    {
+        return $this->hasMany(TechnicianNotification::class)->latest();
     }
 
     /**

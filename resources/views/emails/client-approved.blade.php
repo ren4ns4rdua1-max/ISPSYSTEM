@@ -48,8 +48,8 @@
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
             </svg>
         </div>
-        <h1>Application Approved! 🎉</h1>
-        <p>Your internet service application has been reviewed and approved</p>
+        <h1>{{ $technician ? 'Account Verified & Technician Assigned! 🎉' : 'Application Approved! 🎉' }}</h1>
+        <p>{{ $technician ? 'Your valid ID has been approved and a technician is scheduled for your installation' : 'Your internet service application has been reviewed and approved' }}</p>
     </div>
 
     <!-- Body -->
@@ -59,6 +59,9 @@
         <p class="intro">
             @if(!empty($customMessage))
                 {!! nl2br(e($customMessage)) !!}
+            @elseif($technician)
+                Great news! Your valid ID and account have been <strong>verified and approved</strong> by our admin team.
+                We have assigned a technician to complete your internet installation. Below are your account and schedule details.
             @else
                 Great news! Your internet service application has been <strong>approved</strong> by our admin team.
                 Your connection will be set up soon. Below are your account details and installation information.
@@ -98,7 +101,7 @@
             </div>
             <div class="info-row">
                 <span class="info-label">Status</span>
-                <span class="info-value"><span class="badge">✓ Active</span></span>
+                <span class="info-value"><span class="badge">{{ $technician ? '🔧 Pending Installation' : '✓ Approved' }}</span></span>
             </div>
         </div>
 
@@ -143,6 +146,10 @@
             If you have any questions, feel free to reach out to our support team.
         </div>
         @endif
+
+        <div class="cta">
+            <a href="{{ $portalUrl ?? url('/login') }}" class="cta-btn" style="color:#ffffff;">Log In to Client Portal →</a>
+        </div>
 
         <div class="divider"></div>
 

@@ -39,6 +39,8 @@ Route::post('/clients/guest', [ClientController::class, 'storeGuest'])->name('cl
 Route::get('/technicians/verify-email/{token}', [\App\Http\Controllers\TechnicianController::class, 'verifyEmail'])->name('technicians.verifyEmail');
 Route::get('/clients/verify-email/{token}', [ClientController::class, 'verifyEmail'])->name('clients.verifyEmail');
 Route::get('/portal/magic-login/{token}', [\App\Http\Controllers\ClientPortalController::class, 'magicLogin'])->name('portal.magicLogin');
+Route::get('/portal/website-login', [\App\Http\Controllers\ClientPortalController::class, 'websiteLogin'])->name('portal.websiteLogin');
+Route::get('/technician/portal-login', [TechnicianDashboardController::class, 'portalLogin'])->name('technician.portalLogin');
 
 // Contact form (public)
 Route::post('/contact', [\App\Http\Controllers\ContactController::class, 'store'])->name('contact.store');
@@ -50,6 +52,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/technician/history', [TechnicianDashboardController::class, 'history'])->name('technician.history');
     Route::post('/technician/jobs/{job}/start', [TechnicianDashboardController::class, 'startJob'])->name('technician.jobs.start');
     Route::post('/technician/jobs/{job}/complete', [TechnicianDashboardController::class, 'completeJob'])->name('technician.jobs.complete');
+    Route::get('/technician/notifications/recent', [TechnicianDashboardController::class, 'recentNotifications'])->name('technician.notifications.recent');
+    Route::post('/technician/notifications/{notification}/read', [TechnicianDashboardController::class, 'markNotificationRead'])->name('technician.notifications.read');
+    Route::post('/technician/notifications/read-all', [TechnicianDashboardController::class, 'markAllNotificationsRead'])->name('technician.notifications.readAll');
 });
 
 Route::middleware('auth')->group(function () {
@@ -76,7 +81,7 @@ Route::middleware('auth')->group(function () {
     Route::resource('subscription-rates', SubscriptionRateController::class);
     
     // Sales Routes - Creates client AND billing together
-    Route::resource('sales', SalesController::class);
+    Route::resource('sales', SalesController::class)->parameters(['sales' => 'client']);
     Route::post('sales/quick-activate', [SalesController::class, 'quickActivate'])->name('sales.quickActivate');
     
 // Client Management Routes
@@ -86,21 +91,32 @@ Route::middleware('auth')->group(function () {
     Route::get('/clients/{client}/email-preview', [ClientController::class, 'emailPreview'])->name('clients.emailPreview');
     Route::get('/clients/{client}/credentials-preview', [ClientController::class, 'credentialsPreview'])->name('clients.credentialsPreview');
     Route::post('/clients/{client}/approve', [ClientController::class, 'approve'])->name('clients.approve');
+    Route::post('/clients/{client}/resend-setup', [ClientController::class, 'resendSetup'])->name('clients.resendSetup');
     Route::post('/clients/{client}/reject', [ClientController::class, 'reject'])->name('clients.reject');
     Route::post('/clients/{client}/approve-and-assign', [ClientController::class, 'approveAndAssign'])->name('clients.approveAndAssign');
     Route::get('/clients/technicians', [ClientController::class, 'getTechnicians'])->name('clients.getTechnicians');
-    Route::resource('clients', ClientController::class);
-    
+Route::resource('clients', ClientController::class);
+
+    // Admin: update portal/pppoe passwords
+    Route::post('/clients/{client}/portal-password', [ClientController::class, 'updatePortalPassword'])
+        ->name('clients.updatePortalPassword');
+    Route::post('/clients/{client}/pppoe-password', [ClientController::class, 'updatePppoePassword'])
+        ->name('clients.updatePppoePassword');
+
     // Billing Routes
     Route::resource('billings', BillingController::class);
     Route::post('billings/{billing}/mark-paid', [BillingController::class, 'markAsPaid'])->name('billings.markAsPaid');
     Route::post('billings/{billing}/send-due-notice', [BillingController::class, 'sendDueNotice'])->name('billings.sendDueNotice');
     Route::post('billings/{billing}/suspend-client', [BillingController::class, 'suspendClient'])->name('billings.suspendClient');
+    Route::post('billings/{billing}/deactivate-and-assign', [BillingController::class, 'deactivateAndAssign'])->name('billings.deactivateAndAssign');
+    Route::post('billings/process-due-notifications', [BillingController::class, 'processDueNotifications'])->name('billings.processDueNotifications');
+    Route::post('billings-penalty-settings', [BillingController::class, 'updatePenaltySettings'])->name('billings.penaltySettings.update');
     Route::get('billings/client/{client}/history', [BillingController::class, 'clientHistory'])->name('billings.clientHistory');
     Route::get('billings/client/{client}', [BillingController::class, 'getClientDetails'])->name('billings.client-details');
     
     // Payment Routes
     Route::resource('payments', PaymentController::class);
+    Route::post('payments-gcash-settings', [PaymentController::class, 'updateGcashSettings'])->name('payments.gcashSettings.update');
     Route::post('payments/{payment}/approve', [PaymentController::class, 'approvePayment'])->name('payments.approve');
     Route::post('payments/{payment}/reject', [PaymentController::class, 'rejectPayment'])->name('payments.reject');
     Route::get('payments/client/{client}/history', [PaymentController::class, 'clientHistory'])->name('payments.clientHistory');
@@ -140,10 +156,17 @@ require __DIR__.'/auth.php';
 
 // ── Client Portal ─────────────────────────────────────────────────────────
 Route::middleware(['auth', 'client'])->prefix('portal')->name('portal.')->group(function () {
+    Route::get('/setup',          [ClientPortalController::class, 'showSetup'])->name('setup');
+    Route::post('/setup',         [ClientPortalController::class, 'submitSetup'])->name('setup.store');
     Route::get('/',               [ClientPortalController::class, 'dashboard'])->name('dashboard');
     Route::get('/billing',        [ClientPortalController::class, 'billing'])->name('billing');
+    Route::post('/billing/advance-payment', [ClientPortalController::class, 'submitAdvancePayment'])->name('billing.advancePayment');
+    Route::post('/billing/advance-checkout', [ClientPortalController::class, 'advanceCheckout'])->name('billing.advanceCheckout');
+    Route::get('/billing/advance-success', [ClientPortalController::class, 'advanceSuccess'])->name('billing.advanceSuccess');
     Route::get('/payments',       [ClientPortalController::class, 'payments'])->name('payments');
     Route::post('/payments/proof',[ClientPortalController::class, 'submitPaymentProof'])->name('payments.proof');
+    Route::post('/payments/gcash-checkout', [ClientPortalController::class, 'gcashCheckout'])->name('payments.gcashCheckout');
+    Route::get('/payments/gcash-success/{billing}', [ClientPortalController::class, 'gcashSuccess'])->name('payments.gcashSuccess');
 
     Route::get('/tickets',        [ClientPortalController::class, 'tickets'])->name('tickets');
     Route::post('/tickets',       [ClientPortalController::class, 'storeTicket'])->name('tickets.store');

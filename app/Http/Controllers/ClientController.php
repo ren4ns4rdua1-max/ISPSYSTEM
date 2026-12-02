@@ -9,8 +9,10 @@ use App\Models\InstallationJob;
 use App\Models\Billing;
 use App\Models\AdminNotification;
 use App\Mail\ClientApprovedMail;
+use App\Mail\ClientPlanApprovedMail;
 use App\Mail\ClientVerifyEmailMail;
 use App\Mail\TechnicianJobAssignedMail;
+use App\Models\TechnicianNotification;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -21,6 +23,52 @@ use Illuminate\Support\Str;
 
 class ClientController extends Controller
 {
+    /**
+     * Admin: update client portal password.
+     * - updates users.password (hashed)
+     * - updates clients.portal_temp_password (plain for admin display only)
+     */
+    public function updatePortalPassword(Request $request, Client $client): RedirectResponse
+    {
+        $validated = $request->validate([
+            'portal_password' => ['required', 'string', 'min:8', 'max:255'],
+        ]);
+
+        if (!$client->client_user_id) {
+            return redirect()->back()->with('error', 'Client portal account not found (client_user_id is missing).');
+        }
+
+        $tempPassword = $validated['portal_password'];
+
+        $user = User::find($client->client_user_id);
+        if (!$user) {
+            return redirect()->back()->with('error', 'Linked client user account not found.');
+        }
+
+        $user->password = \Illuminate\Support\Facades\Hash::make($tempPassword);
+        $user->save();
+
+if (\Illuminate\Support\Facades\Schema::hasColumn('clients', 'portal_temp_password')) {
+            $client->update(['portal_temp_password' => $tempPassword]);
+        }
+
+        return redirect()->back()->with('success', 'Portal password updated successfully.');
+    }
+
+    /**
+     * Admin: update client PPPoE password.
+     */
+    public function updatePppoePassword(Request $request, Client $client): RedirectResponse
+    {
+        $validated = $request->validate([
+            'pppoe_password' => ['required', 'string', 'min:1', 'max:255'],
+        ]);
+
+        $client->update(['pppoe_password' => $validated['pppoe_password']]);
+
+        return redirect()->back()->with('success', 'PPPoE password updated successfully.');
+    }
+
     /**
      * Display a listing of the clients.
      */
@@ -50,7 +98,9 @@ class ClientController extends Controller
             ->orderBy('name')
             ->get();
 
-        return view('clients.index', compact('clients', 'search', 'status', 'technicians'));
+        $pendingActionCount = Client::whereIn('status', ['pending_approval', 'pending_verification'])->count();
+
+        return view('clients.index', compact('clients', 'search', 'status', 'technicians', 'pendingActionCount'));
     }
 
     /**
@@ -85,29 +135,74 @@ class ClientController extends Controller
         ]);
 
         $validated['pppoe_name']     = $this->generatePppoeUsername($validated['name']);
-        $validated['pppoe_password']  = Str::random(10);
+        // pppoe_password column may not exist yet in some environments.
+        // Migration file exists defensively, but we guard the insert payload.
+        if (\Illuminate\Support\Facades\Schema::hasColumn('clients', 'pppoe_password')) {
+            $validated['pppoe_password']  = Str::random(10);
+        }
+
         $validated['nap_box']         = 'TBD';
         $validated['start_date']      = now()->addDays(7);
         $validated['due_date_time']   = now()->addDays(7)->setTime(12, 0);
         $validated['plan_description']= $validated['plan_selected'];
         $validated['status']          = 'pending_approval';
         $validated['user_id']         = null;
-        $validated['email_verification_token'] = Str::random(64);
-        $validated['email_verified_at']        = null;
+        // Keep verification fields for record/history, but newly created clients
+        // should be considered verified so approval is not blocked by email verification.
+        $validated['email_verification_token'] = null;
+        $validated['email_verified_at']        = now();
+
+        $planBaseName = trim(explode(' - ', $validated['plan_selected'])[0] ?? '');
+        if ($planBaseName !== '') {
+            $matchedRate = SubscriptionRate::where('plan_name', $planBaseName)->first();
+            if ($matchedRate) {
+                $validated['subscription_rate_id'] = $matchedRate->id;
+            }
+        }
+
+
+
+
+        // Prevent DB insert failures if the live schema does not allow NULLs
+        // (or if columns are stricter than the migrations).
+        if (!isset($validated['latitude']) || $validated['latitude'] === null || $validated['latitude'] === '') {
+            unset($validated['latitude']);
+        }
+        if (!isset($validated['longitude']) || $validated['longitude'] === null || $validated['longitude'] === '') {
+            unset($validated['longitude']);
+        }
 
         unset($validated['plan_selected']);
+
 
         if ($request->hasFile('photo')) {
             $validated['photo'] = $request->file('photo')->store('clients', 'public');
         }
 
-        $client = Client::create($validated);
-
         try {
-            Mail::to($client->email)->send(new ClientVerifyEmailMail($client));
-        } catch (\Exception $e) {
-            \Log::error('Failed to send verification email to ' . $client->email . ': ' . $e->getMessage());
+            $client = Client::create($validated);
+        } catch (\Throwable $e) {
+            \Log::error('Guest client insert failed: ' . $e->getMessage(), [
+                'exception' => $e,
+                'payload'   => $validated,
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Database insert failed: ' . $e->getMessage(),
+            ], 422);
         }
+
+        AdminNotification::notifyAdmins(
+            AdminNotification::TYPE_CLIENT_APPLIED,
+            'New Client Application',
+            "{$client->name} applied for {$client->plan_description}. Waiting for your plan approval.",
+            ['client_id' => $client->id]
+        );
+
+
+
+
 
         return response()->json([
             'success'   => true,
@@ -143,7 +238,12 @@ class ClientController extends Controller
         $validated['user_id'] = auth()->id();
         $validated['status'] = 'pending_approval';
         $validated['pppoe_name'] = $this->generatePppoeUsername($validated['name']);
-        $validated['pppoe_password'] = Str::random(10);
+
+        // pppoe_password column may not exist yet in some environments.
+        if (\Illuminate\Support\Facades\Schema::hasColumn('clients', 'pppoe_password')) {
+            $validated['pppoe_password'] = Str::random(10);
+        }
+
 
         if ($request->hasFile('photo')) {
             $validated['photo'] = $request->file('photo')->store('clients', 'public');
@@ -152,7 +252,7 @@ class ClientController extends Controller
         $client = Client::create(array_diff_key($validated, array_flip(['technician_id', 'job_type', 'scheduled_date', 'job_notes'])));
 
         if ($request->filled('technician_id') && $request->filled('scheduled_date')) {
-            InstallationJob::create([
+            $job = InstallationJob::create([
                 'client_id' => $client->id,
                 'technician_id' => $validated['technician_id'],
                 'assigned_by' => auth()->id(),
@@ -161,6 +261,10 @@ class ClientController extends Controller
                 'scheduled_date' => $validated['scheduled_date'],
                 'notes' => $validated['job_notes'] ?? null,
             ]);
+
+            if ($assignedTech = Technician::find($validated['technician_id'])) {
+                TechnicianNotification::notifyJobAssigned($assignedTech, $job);
+            }
         }
 
         return redirect()->route('clients.index')->with('success', 'Client registered successfully. Pending admin approval.');
@@ -202,36 +306,97 @@ class ClientController extends Controller
         return view('clients.verify-email-result', ['success' => true, 'message' => 'Your email has been verified! Your application is now pending admin review. We will notify you once approved.']);
     }
 
-/**
-     * Approve a pending client registration.
+    /**
+     * Stage 1: Approve a pending client's plan application.
+     * Creates portal user if needed, generates setup link, and sends Gmail
+     * so client can log in, upload Valid ID, and create their password.
      */
     public function approve(Client $client): RedirectResponse
     {
-        if (!$client->email_verified_at) {
-            return redirect()->back()->with('error', "Cannot approve '{$client->name}' — email not yet verified by the client.");
+        if (!in_array($client->status, ['pending_approval', 'pending_setup'], true)) {
+            return redirect()->back()->with('error', "Client '{$client->name}' is not pending initial plan approval.");
         }
-        $client->approve();
-        $this->createClientPortalUser($client);
 
-        // Auto-create initial billing on approval
-        $this->createInitialBilling($client);
+        $this->ensurePortalUserForSetup($client);
 
-        // Notify admins
+        $token = Str::random(64);
+        $client->update([
+            'status'                 => 'pending_setup',
+            'magic_login_token'      => $token,
+            'magic_token_expires_at' => now()->addDays(7),
+            'password_set_at'        => null,
+            'id_verified_at'         => null,
+        ]);
+
+        $setupUrl = route('portal.magicLogin', $token);
+        $loginUrl = route('portal.websiteLogin');
+
         AdminNotification::notifyAdmins(
-            AdminNotification::TYPE_CLIENT_APPROVED,
-            'Client Approved',
-            "Client '{$client->name}' has been approved. Initial billing has been generated.",
+            AdminNotification::TYPE_CLIENT_PLAN_APPROVED,
+            'Client Plan Approved',
+            "Plan approved for '{$client->name}'. Setup email sent to {$client->email} for Valid ID upload and password setup.",
             ['client_id' => $client->id]
         );
 
+        $recipient = trim((string) $client->email);
+
         try {
-            Mail::to($client->email)->send(new ClientApprovedMail($client));
-            \Log::info('Approval email sent to ' . $client->email);
-        } catch (\Exception $e) {
-            \Log::error('Failed to send approval email to ' . $client->email . ': ' . $e->getMessage());
+            $sent = Mail::to($recipient)->send(new ClientPlanApprovedMail($client, $setupUrl, $loginUrl));
+            \Log::info('Plan approval & setup email sent to ' . $recipient, [
+                'client_id'  => $client->id,
+                'mailer'     => config('mail.default'),
+                'message_id' => ($sent && method_exists($sent, 'getMessageId')) ? $sent->getMessageId() : null,
+            ]);
+        } catch (\Throwable $e) {
+            \Log::error('Failed to send plan approval email to ' . $recipient . ': ' . $e->getMessage(), [
+                'exception' => $e,
+            ]);
+            return redirect()->back()->with('error', "Plan approved, but failed to send Gmail to {$recipient}: " . $e->getMessage());
         }
 
-        return redirect()->route('billings.index')->with('success', "Client '{$client->name}' approved. Initial billing created — please review.");
+        return redirect()->back()->with('success', "Plan approved for '{$client->name}'! Setup email sent via Gmail to {$recipient} (check Inbox or Spam if testing with a localhost link).");
+    }
+
+    /**
+     * Resend the Valid ID & password setup email to a client in pending_setup.
+     */
+    public function resendSetup(Request $request, Client $client): RedirectResponse
+    {
+        if ($client->status !== 'pending_setup') {
+            return redirect()->back()->with('error', "Client '{$client->name}' is not awaiting ID & password setup.");
+        }
+
+        $validated = $request->validate([
+            'override_email' => ['nullable', 'email'],
+        ]);
+
+        $this->ensurePortalUserForSetup($client);
+
+        $token = Str::random(64);
+        $client->update([
+            'magic_login_token'      => $token,
+            'magic_token_expires_at' => now()->addDays(7),
+        ]);
+
+        $setupUrl = route('portal.magicLogin', $token);
+        $loginUrl = route('portal.websiteLogin');
+        $recipient = trim((string) ($validated['override_email'] ?? $client->email));
+
+        try {
+            $sent = Mail::to($recipient)->send(new ClientPlanApprovedMail($client, $setupUrl, $loginUrl));
+            \Log::info('Resent setup email to ' . $recipient, [
+                'client_id'  => $client->id,
+                'mailer'     => config('mail.default'),
+                'message_id' => ($sent && method_exists($sent, 'getMessageId')) ? $sent->getMessageId() : null,
+            ]);
+        } catch (\Throwable $e) {
+            \Log::error('Failed to resend setup email to ' . $recipient . ': ' . $e->getMessage(), [
+                'exception' => $e,
+            ]);
+            return redirect()->back()->with('error', "Failed to resend setup email to {$recipient}: " . $e->getMessage());
+        }
+
+        return redirect()->back()->with('success', "Setup email resent via Gmail to {$recipient} (check Inbox or Spam if testing with a localhost link).");
     }
 
     /**
@@ -245,13 +410,15 @@ class ClientController extends Controller
     }
 
     /**
-     * Approve client and assign a task to a technician in one workflow.
+     * Stage 2: Verify client's Valid ID, approve again, and assign technician.
+     * Sends Gmail to client and notifies technician (email + in-app).
      */
     public function approveAndAssign(Request $request, Client $client): RedirectResponse
     {
-        if (!$client->email_verified_at) {
-            return redirect()->back()->with('error', "Cannot assign '{$client->name}' — email not yet verified by the client.");
+        if ($client->status !== 'pending_verification' || !$client->id_photo) {
+            return redirect()->back()->with('error', "Client '{$client->name}' must complete Valid ID upload and password setup before technician assignment.");
         }
+
         $validated = $request->validate([
             'technician_id'  => ['required', 'exists:technicians,id'],
             'scheduled_date' => ['required', 'date'],
@@ -261,8 +428,11 @@ class ClientController extends Controller
             'custom_message' => ['nullable', 'string'],
         ]);
 
-        $client->update(['status' => 'pending_installation']);
-        $this->createClientPortalUser($client);
+        $client->update([
+            'status'         => 'pending_installation',
+            'id_verified_at' => now(),
+        ]);
+        $this->ensurePortalUserForSetup($client);
 
         $job = InstallationJob::create([
             'client_id'      => $client->id,
@@ -273,39 +443,74 @@ class ClientController extends Controller
             'scheduled_date' => $validated['scheduled_date'],
             'notes'          => $validated['notes'] ?? null,
         ]);
+        $job->load('client');
 
-        $technician = Technician::find($validated['technician_id']);
+        $technician = Technician::findOrFail($validated['technician_id']);
 
         // Billing is NOT created here — it will be created when the technician completes the job
 
         // Notify admins
         AdminNotification::notifyAdmins(
             AdminNotification::TYPE_CLIENT_APPROVED,
-            'Client Approved & Assigned',
-            "Client '{$client->name}' approved and assigned to {$technician->name}. Initial billing generated.",
-            ['client_id' => $client->id, 'technician_id' => $technician->id]
+            'Client Verified & Assigned',
+            "Client '{$client->name}' Valid ID verified and assigned to {$technician->name}.",
+            ['client_id' => $client->id, 'technician_id' => $technician->id, 'job_id' => $job->id]
         );
 
-        $sendTo = !empty($validated['override_email']) ? $validated['override_email'] : $client->email;
+        $sendTo = trim((string) (!empty($validated['override_email']) ? $validated['override_email'] : $client->email));
 
         try {
-            Mail::to($sendTo)->send(new ClientApprovedMail($client, $technician, $job, $validated['custom_message'] ?? null));
-            \Log::info('Approval+assign email sent to ' . $sendTo . ' | Technician: ' . $technician->name);
-        } catch (\Exception $e) {
+            $sent = Mail::to($sendTo)->send(new ClientApprovedMail($client, $technician, $job, $validated['custom_message'] ?? null));
+            \Log::info('Approval+assign email sent to ' . $sendTo . ' | Technician: ' . $technician->name, [
+                'message_id' => ($sent && method_exists($sent, 'getMessageId')) ? $sent->getMessageId() : null,
+            ]);
+        } catch (\Throwable $e) {
             \Log::error('Failed to send approval+assign email to ' . $sendTo . ': ' . $e->getMessage());
         }
 
-        // Notify technician by email if verified
+        // Notify technician in-app + via email
+        TechnicianNotification::notifyJobAssigned($technician, $job);
+
         if ($technician->isEmailVerified()) {
             try {
-                Mail::to($technician->email)->send(new TechnicianJobAssignedMail($technician, $job));
+                Mail::to(trim((string) $technician->email))->send(new TechnicianJobAssignedMail($technician, $job));
                 \Log::info('Job assignment notification sent to technician: ' . $technician->email);
-            } catch (\Exception $e) {
+            } catch (\Throwable $e) {
                 \Log::error('Failed to send job notification to technician: ' . $e->getMessage());
             }
         }
 
-        return redirect()->route('clients.index')->with('success', "Client '{$client->name}' assigned to {$technician->name}. Waiting for technician to complete the job.");
+        return redirect()->route('clients.index')->with('success', "Client '{$client->name}' verified & approved, assigned to {$technician->name}. Client Gmail & technician notification sent!");
+    }
+
+    /**
+     * Ensure a portal User account exists for the client during Stage 1 setup.
+     * Does NOT send temp-password credentials email because the client creates their own password.
+     */
+    private function ensurePortalUserForSetup(Client $client): void
+    {
+        if ($client->client_user_id) {
+            return;
+        }
+
+        $existingUser = User::where('email', $client->email)->first();
+
+        if ($existingUser) {
+            if ($existingUser->role === 'client') {
+                $client->update(['client_user_id' => $existingUser->id]);
+            }
+            return;
+        }
+
+        $user = User::create([
+            'name'              => $client->name,
+            'email'             => $client->email,
+            'password'          => \Illuminate\Support\Facades\Hash::make(Str::random(32)),
+            'role'              => 'client',
+            'email_verified_at' => now(),
+        ]);
+
+        $client->update(['client_user_id' => $user->id]);
     }
 
     /**
@@ -333,10 +538,17 @@ class ClientController extends Controller
             'role'     => 'client',
         ]);
 
-        $client->update([
-            'client_user_id'       => $user->id,
-            'portal_temp_password' => $tempPassword,
-        ]);
+        $payload = [
+            'client_user_id' => $user->id,
+        ];
+
+        // Some environments may not have this column yet.
+        if (\Illuminate\Support\Facades\Schema::hasColumn('clients', 'portal_temp_password')) {
+            $payload['portal_temp_password'] = $tempPassword;
+        }
+
+        $client->update($payload);
+
 
         try {
             \Mail::to($client->email)->send(new \App\Mail\ClientPortalCredentialsMail($client, $tempPassword));
@@ -431,9 +643,15 @@ class ClientController extends Controller
     public function pending(Request $request): View
     {
         $search = $request->get('search', '');
+        $stage = $request->get('stage', '');
+        $pendingStatuses = ['pending_approval', 'pending_setup', 'pending_verification'];
 
         $pendingClients = Client::with(['subscriptionRate', 'user'])
-            ->where('status', 'pending_approval')
+            ->when($stage && in_array($stage, $pendingStatuses, true), function ($query) use ($stage) {
+                $query->where('status', $stage);
+            }, function ($query) use ($pendingStatuses) {
+                $query->whereIn('status', $pendingStatuses);
+            })
             ->when($search, function ($query) use ($search) {
                 $query->where(function ($q) use ($search) {
                     $q->where('name', 'like', "%{$search}%")
@@ -444,14 +662,20 @@ class ClientController extends Controller
             ->latest()
             ->paginate(10);
 
-        $pendingCount = Client::where('status', 'pending_approval')->count();
+        $counts = [
+            'all'                  => Client::whereIn('status', $pendingStatuses)->count(),
+            'pending_approval'     => Client::where('status', 'pending_approval')->count(),
+            'pending_setup'        => Client::where('status', 'pending_setup')->count(),
+            'pending_verification' => Client::where('status', 'pending_verification')->count(),
+        ];
+        $pendingCount = $counts['all'];
         
         // Get available technicians for the approve & assign modal
         $technicians = Technician::whereIn('status', ['available', 'busy'])
             ->orderBy('name')
             ->get();
 
-        return view('clients.pending', compact('pendingClients', 'search', 'pendingCount', 'technicians'));
+        return view('clients.pending', compact('pendingClients', 'search', 'stage', 'pendingCount', 'counts', 'technicians'));
     }
 
     /**
@@ -487,7 +711,7 @@ class ClientController extends Controller
             'plan_description' => ['required', 'string', 'max:255'],
             'due_date_time' => ['required', 'date'],
             'subscription_rate_id' => ['nullable', 'exists:subscription_rates,id'],
-            'status' => ['required', 'in:active,inactive,suspended,cancelled,pending_approval'],
+            'status' => ['required', 'in:active,inactive,suspended,cancelled,pending_approval,pending_setup,pending_verification,pending_installation'],
             'notes' => ['nullable', 'string'],
             'photo' => ['nullable', 'image', 'mimes:jpeg,png,jpg,gif', 'max:2048'],
         ]);

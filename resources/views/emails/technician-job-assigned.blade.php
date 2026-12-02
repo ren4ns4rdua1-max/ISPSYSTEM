@@ -4,101 +4,81 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>New Job Assigned</title>
-    <style>
-        * { box-sizing: border-box; margin: 0; padding: 0; }
-        body { font-family: 'Segoe UI', Arial, sans-serif; background: #f1f5f9; color: #0f172a; }
-        .wrapper { max-width: 580px; margin: 32px auto; background: #ffffff; border-radius: 20px; overflow: hidden; box-shadow: 0 8px 32px rgba(0,0,0,.08); }
-        .header { background: linear-gradient(135deg, #dc2626 0%, #991b1b 100%); padding: 36px 40px; text-align: center; }
-        .header h1 { color: #fff; font-size: 22px; font-weight: 800; margin-top: 12px; }
-        .header p { color: rgba(255,255,255,.8); font-size: 13px; margin-top: 6px; }
-        .body { padding: 36px 40px; }
-        .greeting { font-size: 17px; font-weight: 700; margin-bottom: 10px; }
-        .text { font-size: 14px; color: #475569; line-height: 1.7; margin-bottom: 20px; }
-        .section-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .1em; color: #94a3b8; margin-bottom: 10px; }
-        .card { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 14px; padding: 18px; margin-bottom: 18px; }
-        .row { display: flex; justify-content: space-between; align-items: flex-start; padding: 7px 0; border-bottom: 1px solid #f1f5f9; }
-        .row:last-child { border-bottom: none; padding-bottom: 0; }
-        .label { font-size: 12px; color: #94a3b8; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
-        .value { font-size: 13px; color: #1e293b; font-weight: 600; text-align: right; }
-        .badge { display: inline-block; background: #fef3c7; color: #d97706; font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 50px; border: 1px solid #fde68a; }
-        .schedule-card { background: linear-gradient(135deg, #f0fdf4, #dcfce7); border: 1px solid #bbf7d0; border-radius: 14px; padding: 18px; margin-bottom: 18px; }
-        .schedule-date { font-size: 18px; font-weight: 800; color: #15803d; }
-        .schedule-label { font-size: 12px; color: #16a34a; margin-top: 3px; }
-        .notice { background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 12px; padding: 14px 18px; font-size: 13px; color: #1d4ed8; line-height: 1.6; margin-bottom: 20px; }
-        .footer { background: #f8fafc; padding: 20px 40px; text-align: center; border-top: 1px solid #e2e8f0; font-size: 12px; color: #94a3b8; line-height: 1.7; }
-    </style>
 </head>
-<body>
-<div class="wrapper">
-    <div class="header">
-        <svg width="40" height="40" fill="none" stroke="white" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/>
-        </svg>
-        <h1>New Job Assigned! 🔧</h1>
-        <p>You have a new installation job waiting for you</p>
-    </div>
-    <div class="body">
-        <p class="greeting">Hello, {{ $technician->name }}!</p>
-        <p class="text">
-            A new job has been assigned to you on <strong>{{ config('app.name') }}</strong>.
-            Please review the details below and be ready on the scheduled date.
-        </p>
+<body style="margin:0;padding:0;background-color:#f1f5f9;font-family:'Segoe UI',Arial,sans-serif;color:#0f172a;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f1f5f9;padding:28px 12px;">
+    <tr>
+        <td align="center">
+            <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background-color:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #e2e8f0;">
+                <tr>
+                    <td align="center" style="background-color:#dc2626;padding:30px 32px;color:#ffffff;">
+                        <h1 style="margin:0;font-size:21px;font-weight:700;color:#ffffff;">New {{ $job->job_type_label }} Job Assigned</h1>
+                        <p style="margin:6px 0 0;font-size:13px;color:#fee2e2;">Dispatch assignment from {{ config('app.name') }}</p>
+                    </td>
+                </tr>
+                <tr>
+                    <td style="padding:32px;">
+                        <p style="margin:0 0 12px;font-size:16px;font-weight:700;color:#0f172a;">Hello {{ $technician->name }},</p>
+                        <p style="margin:0 0 20px;font-size:14px;line-height:1.65;color:#475569;">
+                            A <strong>{{ strtolower($job->job_type_label) }}</strong> task has been assigned to you. Please review the client and schedule details below.
+                        </p>
 
-        <p class="section-title">📋 Job Details</p>
-        <div class="card">
-            <div class="row">
-                <span class="label">Job Type</span>
-                <span class="value">{{ ucfirst(str_replace('_', ' ', $job->job_type)) }}</span>
-            </div>
-            <div class="row">
-                <span class="label">Status</span>
-                <span class="value"><span class="badge">{{ ucfirst($job->status) }}</span></span>
-            </div>
-            @if($job->notes)
-            <div class="row">
-                <span class="label">Notes</span>
-                <span class="value" style="max-width:60%;text-align:right;">{{ $job->notes }}</span>
-            </div>
-            @endif
-        </div>
+                        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;margin-bottom:20px;">
+                            <tr>
+                                <td style="padding:10px 16px;font-size:12px;font-weight:600;color:#64748b;border-bottom:1px solid #e2e8f0;">Job Type</td>
+                                <td align="right" style="padding:10px 16px;font-size:13px;font-weight:700;color:#0f172a;border-bottom:1px solid #e2e8f0;">{{ $job->job_type_label }}</td>
+                            </tr>
+                            <tr>
+                                <td style="padding:10px 16px;font-size:12px;font-weight:600;color:#64748b;border-bottom:1px solid #e2e8f0;">Client Name</td>
+                                <td align="right" style="padding:10px 16px;font-size:13px;font-weight:700;color:#0f172a;border-bottom:1px solid #e2e8f0;">{{ $job->client->name }}</td>
+                            </tr>
+                            <tr>
+                                <td style="padding:10px 16px;font-size:12px;font-weight:600;color:#64748b;border-bottom:1px solid #e2e8f0;">Phone</td>
+                                <td align="right" style="padding:10px 16px;font-size:13px;font-weight:700;color:#0f172a;border-bottom:1px solid #e2e8f0;">{{ $job->client->phone_number }}</td>
+                            </tr>
+                            <tr>
+                                <td style="padding:10px 16px;font-size:12px;font-weight:600;color:#64748b;border-bottom:1px solid #e2e8f0;">Barangay / Address</td>
+                                <td align="right" style="padding:10px 16px;font-size:13px;font-weight:700;color:#0f172a;border-bottom:1px solid #e2e8f0;">{{ $job->client->barangay }}</td>
+                            </tr>
+                            <tr>
+                                <td style="padding:10px 16px;font-size:12px;font-weight:600;color:#64748b;border-bottom:1px solid #e2e8f0;">Plan</td>
+                                <td align="right" style="padding:10px 16px;font-size:13px;font-weight:700;color:#0f172a;border-bottom:1px solid #e2e8f0;">{{ $job->client->plan_description }}</td>
+                            </tr>
+                            @if($job->scheduled_date)
+                            <tr>
+                                <td style="padding:10px 16px;font-size:12px;font-weight:600;color:#64748b;border-bottom:1px solid #e2e8f0;">Schedule</td>
+                                <td align="right" style="padding:10px 16px;font-size:13px;font-weight:700;color:#0f172a;border-bottom:1px solid #e2e8f0;">{{ \Carbon\Carbon::parse($job->scheduled_date)->format('M d, Y g:i A') }}</td>
+                            </tr>
+                            @endif
+                            @if($job->notes)
+                            <tr>
+                                <td style="padding:10px 16px;font-size:12px;font-weight:600;color:#64748b;">Notes</td>
+                                <td align="right" style="padding:10px 16px;font-size:13px;font-weight:600;color:#0f172a;">{{ $job->notes }}</td>
+                            </tr>
+                            @endif
+                        </table>
 
-        <p class="section-title">👤 Client Information</p>
-        <div class="card">
-            <div class="row">
-                <span class="label">Name</span>
-                <span class="value">{{ $job->client->name }}</span>
-            </div>
-            <div class="row">
-                <span class="label">Phone</span>
-                <span class="value">{{ $job->client->phone_number }}</span>
-            </div>
-            <div class="row">
-                <span class="label">Address</span>
-                <span class="value">{{ $job->client->barangay }}</span>
-            </div>
-            <div class="row">
-                <span class="label">Plan</span>
-                <span class="value">{{ $job->client->plan_description }}</span>
-            </div>
-        </div>
-
-        @if($job->scheduled_date)
-        <p class="section-title">📅 Schedule</p>
-        <div class="schedule-card">
-            <div class="schedule-date">{{ \Carbon\Carbon::parse($job->scheduled_date)->format('l, F j, Y') }}</div>
-            <div class="schedule-label">{{ \Carbon\Carbon::parse($job->scheduled_date)->format('g:i A') }}</div>
-        </div>
-        @endif
-
-        <div class="notice">
-            <strong>📌 Reminder:</strong> Please contact the client before arriving.
-            Log in to your technician dashboard to update the job status once you start and complete the work.
-        </div>
-    </div>
-    <div class="footer">
-        <strong>{{ config('app.name') }}</strong><br>
-        This is an automated notification. Please do not reply directly to this email.
-    </div>
-</div>
+                        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:22px 0;">
+                            <tr>
+                                <td align="center">
+                                    <a href="{{ route('technician.portalLogin') }}" style="display:inline-block;background-color:#dc2626;color:#ffffff;text-decoration:none;padding:12px 28px;border-radius:999px;font-size:14px;font-weight:700;">
+                                        Open My Tasks
+                                    </a>
+                                </td>
+                            </tr>
+                        </table>
+                    </td>
+                </tr>
+                <tr>
+                    <td align="center" style="background-color:#f8fafc;padding:18px 32px;border-top:1px solid #e2e8f0;">
+                        <p style="margin:0;font-size:12px;color:#94a3b8;line-height:1.6;">
+                            <strong>{{ config('app.name') }}</strong> &middot; Technician Dispatch Notification
+                        </p>
+                    </td>
+                </tr>
+            </table>
+        </td>
+    </tr>
+</table>
 </body>
 </html>

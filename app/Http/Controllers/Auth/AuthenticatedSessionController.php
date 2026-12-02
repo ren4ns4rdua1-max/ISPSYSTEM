@@ -30,7 +30,7 @@ class AuthenticatedSessionController extends Controller
 
         $user = $request->user();
         if ($user->role === 'technician') {
-            return redirect()->route('technician.dashboard');
+            return redirect()->intended(route('technician.dashboard', absolute: false));
         }
         if ($user->role === 'client') {
             return redirect()->route('portal.dashboard');

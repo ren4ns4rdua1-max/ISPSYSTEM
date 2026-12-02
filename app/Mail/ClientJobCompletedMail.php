@@ -21,7 +21,7 @@ class ClientJobCompletedMail extends Mailable
     {
         $this->client       = $client;
         $this->job          = $job;
-        $this->portalUrl    = url('/portal');
+        $this->portalUrl    = route('portal.websiteLogin');
         $this->tempPassword = $client->portal_temp_password;
 
         // Generate a one-time magic login token valid for 7 days

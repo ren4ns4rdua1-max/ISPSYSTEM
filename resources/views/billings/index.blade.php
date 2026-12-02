@@ -86,6 +86,15 @@
                     <svg class="absolute left-3 top-2.5 w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
                 </form>
             </div>
+            <button type="button" onclick="openPenaltySettingsModal()" class="inline-flex items-center gap-2 px-4 py-2.5 font-semibold text-xs rounded-xl border border-red-200 bg-red-50 text-red-800 hover:bg-red-100 transition-all">
+                Delay Penalty: ₱{{ number_format((float) ($penaltySettings['amount'] ?? 100), 2) }}
+            </button>
+            <form method="POST" action="{{ route('billings.processDueNotifications') }}" class="inline">
+                @csrf
+                <button type="submit" class="inline-flex items-center gap-2 px-4 py-2.5 font-semibold text-xs rounded-xl border border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100 transition-all">
+                    Check Due &amp; Overdue Now
+                </button>
+            </form>
             <a href="{{ route('billings.create') }}" class="inline-flex items-center gap-2 px-5 py-2.5 text-white font-semibold text-sm rounded-xl shadow-md hover:shadow-lg hover:-translate-y-0.5 transition-all duration-300" style="background:linear-gradient(135deg,#dc2626,#b91c1c);">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/></svg>
                 New Invoice
@@ -239,7 +248,20 @@
                                 @endif
                             </td>
                             <td class="px-6 py-4 whitespace-nowrap text-right">
-                                <div class="flex items-center justify-end gap-2">
+                                <div class="flex items-center justify-end gap-2 flex-wrap">
+                                    @if($row->deactivation_billing && $row->client && $row->client->status === 'active')
+                                        <button type="button"
+                                                onclick="openDeactivateAssignModal({{ $row->deactivation_billing->id }}, '{{ addslashes($row->client->name) }}', '{{ addslashes($row->deactivation_billing->invoice_number) }}')"
+                                                class="action-btn inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-bold rounded-lg text-white"
+                                                style="background:linear-gradient(135deg,#dc2626,#991b1b);">
+                                            Deactivate &amp; Assign
+                                        </button>
+                                    @endif
+                                    <a href="{{ route('sales.show', $row->client_id) }}"
+                                       class="action-btn inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-semibold rounded-lg"
+                                       style="color:#6d28d9;background:#f5f3ff;border:1px solid #ddd6fe;">
+                                        Monthly View
+                                    </a>
                                     <button onclick="openBillingHistory({{ $row->client_id }})"
                                             class="action-btn inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[12px] font-semibold rounded-lg"
                                             style="color:#2563eb;background:#eff6ff;border:1px solid #bfdbfe;">
@@ -365,10 +387,13 @@ function openBillingHistory(clientId) {
                     const unpaidActions = ['pending','overdue','partial'].includes(b.status)
                         ? `<a href="/billings/${b.id}/edit" class="text-[11px] font-semibold text-red-600 hover:underline">Edit</a>`
                         : `<a href="/billings/${b.id}" class="text-[11px] font-semibold text-blue-600 hover:underline">View</a>`;
+                    const penaltyNote = parseFloat(b.penalty_amount || 0) > 0
+                        ? `<div class="text-[11px] font-semibold text-red-600">+₱${b.penalty_amount} Late Penalty</div>`
+                        : '';
                     tbody.innerHTML += `<tr class="hover:bg-gray-50 transition-colors">
                         <td class="px-4 py-3 font-bold text-gray-800">${b.invoice_number}</td>
                         <td class="px-4 py-3"><span class="px-2 py-0.5 rounded text-xs font-semibold bg-blue-50 text-blue-700">${b.billing_type}</span></td>
-                        <td class="px-4 py-3 font-bold text-gray-900">₱${b.total_amount}</td>
+                        <td class="px-4 py-3 font-bold text-gray-900">₱${b.total_amount}${penaltyNote}</td>
                         <td class="px-4 py-3 text-gray-600 text-xs">${b.due_date}</td>
                         <td class="px-4 py-3">${statusBadge[b.status] || b.status}</td>
                         <td class="px-4 py-3 text-right">${unpaidActions}</td>
@@ -392,6 +417,94 @@ function confirmDelete(id, number) {
 function closeModal() {
     document.getElementById('delete-modal').style.display = 'none';
 }
+function openDeactivateAssignModal(billingId, clientName, invoiceNum) {
+    document.getElementById('deact-client-name').textContent = clientName;
+    document.getElementById('deact-invoice-num').textContent = invoiceNum;
+    document.getElementById('deactivate-assign-form').action = '/billings/' + billingId + '/deactivate-and-assign';
+    const now = new Date();
+    now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+    document.getElementById('deact-scheduled-date').value = now.toISOString().slice(0, 16);
+    document.getElementById('deactivate-assign-modal').style.display = 'flex';
+}
+function closeDeactivateAssignModal() {
+    document.getElementById('deactivate-assign-modal').style.display = 'none';
+}
+function openPenaltySettingsModal() {
+    document.getElementById('penalty-settings-modal').style.display = 'flex';
+}
+function closePenaltySettingsModal() {
+    document.getElementById('penalty-settings-modal').style.display = 'none';
+}
 </script>
+
+<!-- Late Payment Penalty Modal -->
+<div id="penalty-settings-modal" class="fixed inset-0 z-[70] items-center justify-center" style="background:rgba(0,0,0,0.65);backdrop-filter:blur(4px);display:none;" onclick="if(event.target===this)closePenaltySettingsModal()">
+    <div class="bg-white rounded-2xl shadow-2xl p-6 mx-4 w-full max-w-md" style="animation:modalPop .25s cubic-bezier(0.2,0.9,0.4,1.1) both;">
+        <div class="flex items-start justify-between mb-4">
+            <div>
+                <h3 class="font-display font-bold text-gray-900 text-lg">Delayed Payment Extra Penalty</h3>
+                <p class="text-gray-500 text-xs mt-1">Automatically added when an unpaid invoice passes its due date.</p>
+            </div>
+            <button type="button" onclick="closePenaltySettingsModal()" class="text-gray-400 hover:text-gray-600">✕</button>
+        </div>
+        <form method="POST" action="{{ route('billings.penaltySettings.update') }}" class="space-y-4">
+            @csrf
+            <div class="flex items-center justify-between p-3 rounded-xl bg-red-50 border border-red-100">
+                <div>
+                    <p class="text-xs font-bold text-red-900">Enable Automatic Late Penalty</p>
+                    <p class="text-[11px] text-red-700">Apply extra fee automatically once past due date</p>
+                </div>
+                <input type="hidden" name="billing_late_fee_once_enabled" value="0">
+                <input type="checkbox" name="billing_late_fee_once_enabled" value="1" {{ ($penaltySettings['enabled'] ?? true) ? 'checked' : '' }} class="w-4 h-4 text-red-600 rounded">
+            </div>
+            <div>
+                <label class="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-1">Extra Penalty Amount (₱)</label>
+                <input type="number" step="0.01" min="0" name="billing_late_fee_amount" required value="{{ $penaltySettings['amount'] ?? 100 }}" class="w-full text-sm bg-gray-50 rounded-xl px-3 py-2.5 border border-gray-200 focus:outline-none focus:ring-2 focus:ring-red-300">
+                <p class="text-[11px] text-gray-400 mt-1">Applied automatically on delayed invoices (added once per overdue bill).</p>
+            </div>
+            <div class="flex gap-3 pt-2">
+                <button type="button" onclick="closePenaltySettingsModal()" class="flex-1 px-4 py-2.5 text-sm font-semibold text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-xl">Cancel</button>
+                <button type="submit" class="flex-1 px-4 py-2.5 text-sm font-bold text-white rounded-xl" style="background:linear-gradient(135deg,#dc2626,#991b1b);">Save Penalty Fee</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Deactivate & Assign Technician Modal -->
+<div id="deactivate-assign-modal" class="fixed inset-0 z-[70] items-center justify-center" style="background:rgba(0,0,0,0.65);backdrop-filter:blur(4px);display:none;">
+    <div class="bg-white rounded-2xl shadow-2xl p-6 mx-4 w-full max-w-md" style="animation:modalPop .25s cubic-bezier(0.2,0.9,0.4,1.1) both;">
+        <div class="flex items-start justify-between mb-4">
+            <div>
+                <h3 class="font-display font-bold text-gray-900 text-lg">Deactivate &amp; Assign Technician</h3>
+                <p class="text-gray-500 text-xs mt-1">Client: <strong id="deact-client-name" class="text-gray-800"></strong> · Invoice: <strong id="deact-invoice-num" class="text-red-600"></strong></p>
+            </div>
+            <button type="button" onclick="closeDeactivateAssignModal()" class="text-gray-400 hover:text-gray-600">✕</button>
+        </div>
+        <form id="deactivate-assign-form" method="POST" class="space-y-4">
+            @csrf
+            <div>
+                <label class="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-1">Assign Technician to Disconnect</label>
+                <select name="technician_id" required class="w-full text-sm bg-gray-50 rounded-xl px-3 py-2.5 border border-gray-200 focus:outline-none focus:ring-2 focus:ring-red-300">
+                    <option value="">-- Select Technician --</option>
+                    @foreach($technicians ?? [] as $tech)
+                        <option value="{{ $tech->id }}">{{ $tech->name }} ({{ ucfirst($tech->status) }})</option>
+                    @endforeach
+                </select>
+            </div>
+            <div>
+                <label class="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-1">Disconnection Schedule</label>
+                <input type="datetime-local" name="scheduled_date" id="deact-scheduled-date" class="w-full text-sm bg-gray-50 rounded-xl px-3 py-2.5 border border-gray-200 focus:outline-none focus:ring-2 focus:ring-red-300">
+            </div>
+            <div>
+                <label class="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-1">Notes (Optional)</label>
+                <textarea name="notes" rows="2" placeholder="Disconnection instructions for technician..." class="w-full text-sm bg-gray-50 rounded-xl px-3 py-2.5 border border-gray-200 focus:outline-none focus:ring-2 focus:ring-red-300"></textarea>
+            </div>
+            <div class="flex gap-3 pt-2">
+                <button type="button" onclick="closeDeactivateAssignModal()" class="flex-1 px-4 py-2.5 text-sm font-semibold text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-xl">Cancel</button>
+                <button type="submit" class="flex-1 px-4 py-2.5 text-sm font-bold text-white rounded-xl" style="background:linear-gradient(135deg,#dc2626,#991b1b);">Deactivate &amp; Notify</button>
+            </div>
+        </form>
+    </div>
+</div>
 </body>
 </html>

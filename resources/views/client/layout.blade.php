@@ -21,6 +21,8 @@
         .status-suspended { background:#fef3c7;color:#d97706;border:1px solid #fde68a; }
         .status-cancelled,.status-inactive { background:#fef2f2;color:#dc2626;border:1px solid #fecaca; }
         .status-pending_approval,.status-pending_installation { background:#f3e8ff;color:#7c3aed;border:1px solid #e9d5ff; }
+        .status-pending_setup { background:#fef3c7;color:#b45309;border:1px solid #fde68a; }
+        .status-pending_verification { background:#e0f2fe;color:#0369a1;border:1px solid #bae6fd; }
         @yield('styles')
     </style>
 </head>
@@ -49,7 +51,7 @@
             @endif
             <div style="overflow:hidden;">
                 <p style="color:white;font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{{ Auth::user()->name }}</p>
-                <span class="status-{{ $client->status ?? 'inactive' }}" style="font-size:9px;font-weight:700;padding:2px 8px;border-radius:20px;display:inline-block;margin-top:2px;">{{ ucfirst($client->status ?? 'N/A') }}</span>
+                <span class="status-{{ $client->status ?? 'inactive' }}" style="font-size:9px;font-weight:700;padding:2px 8px;border-radius:20px;display:inline-block;margin-top:2px;">{{ $client->status_label ?? ucfirst($client->status ?? 'N/A') }}</span>
             </div>
         </div>
     </div>

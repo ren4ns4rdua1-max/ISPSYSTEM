@@ -31,6 +31,7 @@
                             <th style="padding:12px 20px;text-align:left;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:#94a3b8;">Date</th>
                             <th style="padding:12px 20px;text-align:left;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:#94a3b8;">Amount</th>
                             <th style="padding:12px 20px;text-align:left;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:#94a3b8;">Method</th>
+                            <th style="padding:12px 20px;text-align:left;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:#94a3b8;">Status</th>
                             <th style="padding:12px 20px;text-align:center;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:#94a3b8;">Action</th>
                         </tr>
                     </thead>
@@ -42,6 +43,15 @@
                             <td style="padding:13px 20px;font-size:14px;font-weight:700;color:#059669;">₱{{ number_format($pay->amount,2) }}</td>
                             <td style="padding:13px 20px;">
                                 <span style="font-size:11px;font-weight:700;padding:3px 10px;border-radius:20px;background:#f1f5f9;color:#475569;">{{ $pay->payment_method_label }}</span>
+                            </td>
+                            <td style="padding:13px 20px;">
+                                @if($pay->approval_status === 'approved')
+                                    <span style="font-size:11px;font-weight:700;padding:3px 10px;border-radius:20px;background:#ecfdf5;color:#059669;">Approved</span>
+                                @elseif($pay->approval_status === 'rejected')
+                                    <span style="font-size:11px;font-weight:700;padding:3px 10px;border-radius:20px;background:#fef2f2;color:#dc2626;">Rejected</span>
+                                @else
+                                    <span style="font-size:11px;font-weight:700;padding:3px 10px;border-radius:20px;background:#fff7ed;color:#c2410c;">Pending Review</span>
+                                @endif
                             </td>
                             <td style="padding:13px 20px;text-align:center;">
                                 <button onclick="printReceipt({{ $pay->id }})"
@@ -62,50 +72,71 @@
         @endif
     </div>
 
-    {{-- Submit Payment Proof --}}
-    <div style="background:white;border-radius:18px;border:1px solid #f1f5f9;box-shadow:0 2px 8px rgba(0,0,0,.03);padding:22px;">
-        <h3 class="font-display" style="font-size:15px;font-weight:700;color:#0f172a;margin-bottom:16px;">📤 Submit Payment Proof</h3>
+    {{-- How to Pay via GCash & Submit Payment Proof --}}
+    <div>
+        @include('client.partials.gcash-guide', ['gcash' => $gcash, 'context' => 'payments'])
 
-        @if($unpaid->isEmpty())
-            <div style="padding:20px;background:#f0fdf4;border-radius:12px;text-align:center;">
-                <p style="font-size:13px;color:#059669;font-weight:600;">✅ No outstanding invoices!</p>
-            </div>
-        @else
-            <form method="POST" action="{{ route('portal.payments.proof') }}" enctype="multipart/form-data">
-                @csrf
-                <div style="margin-bottom:14px;">
-                    <label style="display:block;font-size:12px;font-weight:700;color:#374151;margin-bottom:6px;">Select Invoice</label>
-                    <select name="billing_id" required style="width:100%;padding:10px 12px;border:1.5px solid #e2e8f0;border-radius:12px;font-size:13px;font-family:'DM Sans',sans-serif;outline:none;">
-                        <option value="">-- Select Invoice --</option>
-                        @foreach($unpaid as $bill)
-                            <option value="{{ $bill->id }}">{{ $bill->invoice_number }} — ₱{{ number_format($bill->total_amount,2) }}</option>
-                        @endforeach
-                    </select>
+        <div style="background:white;border-radius:18px;border:1px solid #f1f5f9;box-shadow:0 2px 8px rgba(0,0,0,.03);padding:22px;">
+            <h3 class="font-display" style="font-size:15px;font-weight:700;color:#0f172a;margin-bottom:16px;">📤 Pay Invoice / Submit Proof</h3>
+
+            @if($unpaid->isEmpty())
+                <div style="padding:20px;background:#f0fdf4;border-radius:12px;text-align:center;">
+                    <p style="font-size:13px;color:#059669;font-weight:600;">✅ No outstanding invoices!</p>
                 </div>
-                <div style="margin-bottom:14px;">
-                    <label style="display:block;font-size:12px;font-weight:700;color:#374151;margin-bottom:6px;">Payment Method</label>
-                    <select name="method" required style="width:100%;padding:10px 12px;border:1.5px solid #e2e8f0;border-radius:12px;font-size:13px;font-family:'DM Sans',sans-serif;outline:none;">
-                        <option value="gcash">GCash</option>
-                        <option value="bank_transfer">Bank Transfer</option>
-                        <option value="cash">Cash</option>
-                        <option value="paymaya">PayMaya</option>
-                        <option value="other">Other</option>
-                    </select>
-                </div>
-                <div style="margin-bottom:14px;">
-                    <label style="display:block;font-size:12px;font-weight:700;color:#374151;margin-bottom:6px;">Reference / Transaction #</label>
-                    <input type="text" name="reference" placeholder="e.g. GCash ref #123456" style="width:100%;padding:10px 12px;border:1.5px solid #e2e8f0;border-radius:12px;font-size:13px;font-family:'DM Sans',sans-serif;outline:none;box-sizing:border-box;">
-                </div>
-                <div style="margin-bottom:18px;">
-                    <label style="display:block;font-size:12px;font-weight:700;color:#374151;margin-bottom:6px;">Proof of Payment (Screenshot)</label>
-                    <input type="file" name="proof" accept="image/*" required style="width:100%;padding:10px 12px;border:1.5px dashed #e2e8f0;border-radius:12px;font-size:13px;font-family:'DM Sans',sans-serif;background:#f9fafb;box-sizing:border-box;">
-                </div>
-                <button type="submit" style="width:100%;padding:12px;background:linear-gradient(135deg,#059669,#047857);color:white;border:none;border-radius:14px;font-size:13px;font-weight:700;cursor:pointer;font-family:'DM Sans',sans-serif;">
-                    Submit Payment Proof
-                </button>
-                @error('proof')<p style="color:#dc2626;font-size:12px;margin-top:6px;">{{ $message }}</p>@enderror
-            </form>
-        @endif
+            @else
+                @if(!empty($gcash['enabled']) && !empty($gcash['paymongo_configured']))
+                <form method="POST" action="{{ route('portal.payments.gcashCheckout') }}" style="margin-bottom:18px;padding:14px;border-radius:12px;background:#eff6ff;border:1px solid #bfdbfe;">
+                    @csrf
+                    <p style="font-size:12px;font-weight:700;color:#1e3a8a;margin:0 0 8px;">Instant Online GCash Checkout</p>
+                    <div style="margin-bottom:10px;">
+                        <select name="billing_id" required style="width:100%;padding:9px 12px;border:1.5px solid #bfdbfe;border-radius:10px;font-size:12px;background:white;">
+                            @foreach($unpaid as $bill)
+                                <option value="{{ $bill->id }}">{{ $bill->invoice_number }} — ₱{{ number_format($bill->total_amount,2) }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <button type="submit" style="width:100%;padding:11px;background:linear-gradient(135deg,#007dfe,#0055cc);color:white;border:none;border-radius:12px;font-size:13px;font-weight:700;cursor:pointer;">
+                        Pay Online with GCash &rarr;
+                    </button>
+                </form>
+                @endif
+
+                <form method="POST" action="{{ route('portal.payments.proof') }}" enctype="multipart/form-data">
+                    @csrf
+                    <div style="margin-bottom:14px;">
+                        <label style="display:block;font-size:12px;font-weight:700;color:#374151;margin-bottom:6px;">Select Invoice</label>
+                        <select name="billing_id" required style="width:100%;padding:10px 12px;border:1.5px solid #e2e8f0;border-radius:12px;font-size:13px;font-family:'DM Sans',sans-serif;outline:none;">
+                            <option value="">-- Select Invoice --</option>
+                            @foreach($unpaid as $bill)
+                                <option value="{{ $bill->id }}">{{ $bill->invoice_number }} — ₱{{ number_format($bill->total_amount,2) }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div style="margin-bottom:14px;">
+                        <label style="display:block;font-size:12px;font-weight:700;color:#374151;margin-bottom:6px;">Payment Method</label>
+                        <select name="method" required style="width:100%;padding:10px 12px;border:1.5px solid #e2e8f0;border-radius:12px;font-size:13px;font-family:'DM Sans',sans-serif;outline:none;">
+                            <option value="gcash">GCash</option>
+                            <option value="bank_transfer">Bank Transfer</option>
+                            <option value="cash">Cash</option>
+                            <option value="paymaya">PayMaya</option>
+                            <option value="other">Other</option>
+                        </select>
+                    </div>
+                    <div style="margin-bottom:14px;">
+                        <label style="display:block;font-size:12px;font-weight:700;color:#374151;margin-bottom:6px;">GCash Reference / Transaction #</label>
+                        <input type="text" name="reference" placeholder="e.g. 0012345678901" style="width:100%;padding:10px 12px;border:1.5px solid #e2e8f0;border-radius:12px;font-size:13px;font-family:'DM Sans',sans-serif;outline:none;box-sizing:border-box;">
+                    </div>
+                    <div style="margin-bottom:18px;">
+                        <label style="display:block;font-size:12px;font-weight:700;color:#374151;margin-bottom:6px;">GCash Proof / Receipt Screenshot</label>
+                        <input type="file" name="proof" accept="image/*" required style="width:100%;padding:10px 12px;border:1.5px dashed #bfdbfe;border-radius:12px;font-size:13px;font-family:'DM Sans',sans-serif;background:#eff6ff;box-sizing:border-box;">
+                    </div>
+                    <button type="submit" style="width:100%;padding:12px;background:linear-gradient(135deg,#059669,#047857);color:white;border:none;border-radius:14px;font-size:13px;font-weight:700;cursor:pointer;font-family:'DM Sans',sans-serif;">
+                        Submit Payment Proof
+                    </button>
+                    @error('proof')<p style="color:#dc2626;font-size:12px;margin-top:6px;">{{ $message }}</p>@enderror
+                </form>
+            @endif
+        </div>
     </div>
 </div>
 

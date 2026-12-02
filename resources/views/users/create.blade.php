@@ -415,11 +415,6 @@
                             </div>
                             @error('area_coverage') <p class="text-red-600 text-xs mt-1">{{ $message }}</p> @enderror
                         </div>
-                        <!-- Verification notice -->
-                        <div class="md:col-span-2 flex items-start gap-3 px-4 py-3 rounded-xl" style="background:#fffbeb;border:1px solid #fde68a;">
-                            <svg class="w-4 h-4 text-amber-500 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                            <p class="text-xs text-amber-700">A verification email will be sent to the technician. Their account status will be <strong>Pending</strong> until they verify their email. They cannot log in until verified.</p>
-                        </div>
                     </div>
 
                     <div class="border-t border-gray-100 pt-5 flex items-center justify-between gap-3 flex-wrap">

@@ -452,6 +452,12 @@
                             <span class="text-gray-500 text-sm">Discount</span>
                             <span class="font-semibold text-green-600">-₱{{ number_format($billing->discount_amount, 2) }}</span>
                         </div>
+                        @if((float) ($billing->penalty_amount ?? 0) > 0)
+                        <div class="flex justify-between items-center py-2 border-b border-gray-50">
+                            <span class="text-red-600 text-sm font-semibold">Late Delay Penalty</span>
+                            <span class="font-bold text-red-600">+₱{{ number_format($billing->penalty_amount, 2) }}</span>
+                        </div>
+                        @endif
                         <div class="pt-3 border-t border-gray-100 flex justify-between items-center">
                             <span class="font-bold text-gray-800">Total</span>
                             <span class="font-bold text-2xl text-red-600">₱{{ number_format($billing->total_amount, 2) }}</span>
@@ -471,13 +477,39 @@
 
                     {{-- Pay Now button: goes straight to payment create pre-filled --}}
                     <a href="{{ route('payments.create', ['client_id' => $billing->client_id, 'billing_id' => $billing->id]) }}"
-                       class="w-full mb-4 inline-flex items-center justify-center gap-2 px-4 py-3 text-sm font-bold text-white rounded-xl shadow-md hover:shadow-lg transition-all"
+                       class="w-full mb-3 inline-flex items-center justify-center gap-2 px-4 py-3 text-sm font-bold text-white rounded-xl shadow-md hover:shadow-lg transition-all"
                        style="background:linear-gradient(135deg,#2563eb,#1d4ed8);">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/>
                         </svg>
                         💳 Record Payment for This Invoice
                     </a>
+
+                    <form method="POST" action="{{ route('billings.sendDueNotice', $billing->id) }}" class="mb-4">
+                        @csrf
+                        <button type="submit" class="w-full px-4 py-2.5 text-xs font-bold text-amber-800 bg-amber-50 border border-amber-200 hover:bg-amber-100 rounded-xl">
+                            Send Due Reminder via Gmail
+                        </button>
+                    </form>
+
+                    @if($billing->client && $billing->client->status === 'active' && $billing->due_date->lte(now()->subDays(7)->startOfDay()))
+                    <div class="mb-4 p-4 rounded-xl bg-red-50 border border-red-200">
+                        <p class="text-xs font-bold text-red-800 mb-2">7+ Days Overdue — Deactivate &amp; Disconnect</p>
+                        <form method="POST" action="{{ route('billings.deactivateAndAssign', $billing->id) }}" class="space-y-2.5">
+                            @csrf
+                            <select name="technician_id" required class="w-full text-xs bg-white rounded-lg px-3 py-2 border border-red-200">
+                                <option value="">-- Select Technician --</option>
+                                @foreach($technicians ?? [] as $tech)
+                                    <option value="{{ $tech->id }}">{{ $tech->name }} ({{ ucfirst($tech->status) }})</option>
+                                @endforeach
+                            </select>
+                            <input type="text" name="notes" placeholder="Disconnection notes (optional)" class="w-full text-xs bg-white rounded-lg px-3 py-2 border border-red-200">
+                            <button type="submit" class="w-full px-4 py-2 text-xs font-bold text-white rounded-xl" style="background:linear-gradient(135deg,#dc2626,#991b1b);">
+                                Deactivate &amp; Assign Technician
+                            </button>
+                        </form>
+                    </div>
+                    @endif
 
                     <div class="border-t border-gray-100 pt-4">
                         <p class="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-3">Or Mark as Paid Manually</p>

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Client;
 use App\Models\Billing;
 use App\Models\SubscriptionRate;
+use App\Services\MonthlyBillingScheduleService;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -160,10 +161,12 @@ class SalesController extends Controller
     /**
      * Display the sales details for a client.
      */
-    public function show(Client $client): View
+    public function show(Client $client, MonthlyBillingScheduleService $scheduleService): View
     {
-        $client->load(['subscriptionRate', 'user', 'billings.payments', 'billings.creator']);
-        return view('sales.show', compact('client'));
+        $scheduleService->syncMonthlyBillsAndPenalties($client);
+        $yearlyBills = $scheduleService->buildYearlySchedule($client);
+
+        return view('sales.show', compact('client', 'yearlyBills'));
     }
 
     /**

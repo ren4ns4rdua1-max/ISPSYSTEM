@@ -557,6 +557,9 @@
                                     <option value="suspended" {{ old('status', $client->status) == 'suspended' ? 'selected' : '' }}>Suspended</option>
                                     <option value="cancelled" {{ old('status', $client->status) == 'cancelled' ? 'selected' : '' }}>Cancelled</option>
                                     <option value="pending_approval" {{ old('status', $client->status) == 'pending_approval' ? 'selected' : '' }}>Pending Approval</option>
+                                    <option value="pending_setup" {{ old('status', $client->status) == 'pending_setup' ? 'selected' : '' }}>Awaiting ID &amp; Password</option>
+                                    <option value="pending_verification" {{ old('status', $client->status) == 'pending_verification' ? 'selected' : '' }}>Pending ID Verification</option>
+                                    <option value="pending_installation" {{ old('status', $client->status) == 'pending_installation' ? 'selected' : '' }}>Pending Installation</option>
                                 </select>
                             </div>
                             @error('status')

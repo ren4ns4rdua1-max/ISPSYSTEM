@@ -84,6 +84,10 @@
                     <svg class="absolute left-3 top-2.5 w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
                 </form>
             </div>
+            <button type="button" onclick="openGcashSettingsModal()" class="inline-flex items-center gap-2 px-4 py-2.5 text-white font-semibold text-sm rounded-xl shadow-md hover:shadow-lg hover:-translate-y-0.5 transition-all duration-300" style="background:linear-gradient(135deg,#007dfe,#0055cc);">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
+                GCash Account Setup
+            </button>
             <a href="{{ route('payments.create') }}" class="inline-flex items-center gap-2 px-5 py-2.5 text-white font-semibold text-sm rounded-xl shadow-md hover:shadow-lg hover:-translate-y-0.5 transition-all duration-300" style="background:linear-gradient(135deg,#dc2626,#b91c1c);">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
                 Record Payment
@@ -107,6 +111,43 @@
             <button onclick="this.parentElement.remove()" class="ml-auto text-red-400 hover:text-red-600"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>
         </div>
         @endif
+
+        <!-- Admin Receiving GCash Account Banner -->
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-blue-100 flex flex-wrap items-center justify-between gap-4">
+            <div class="flex items-center gap-4">
+                @if(!empty($gcash['qr_code_url']))
+                    <img src="{{ $gcash['qr_code_url'] }}" alt="Admin GCash QR" class="w-14 h-14 rounded-xl object-cover border border-blue-200">
+                @else
+                    <div class="w-12 h-12 rounded-xl flex items-center justify-center text-white font-extrabold text-sm flex-shrink-0" style="background:linear-gradient(135deg,#007dfe,#0055cc);">G</div>
+                @endif
+                <div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <p class="font-display font-bold text-gray-900 text-sm">Admin Receiving GCash Account</p>
+                        @if($gcash['enabled'])
+                            <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200">Active for Clients</span>
+                        @else
+                            <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-gray-100 text-gray-600">Disabled</span>
+                        @endif
+                        @if($gcash['paymongo_configured'])
+                            <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">PayMongo Instant Checkout Ready</span>
+                        @endif
+                    </div>
+                    @if($gcash['manual_configured'])
+                        <p class="text-xs text-gray-600 mt-1">
+                            <strong>Account Name:</strong> {{ $gcash['account_name'] }} &middot;
+                            <strong>GCash Number:</strong> {{ $gcash['account_number'] ?: 'QR Only' }}
+                        </p>
+                    @else
+                        <p class="text-xs text-amber-700 mt-1 font-medium">
+                            Not configured yet — click <strong>GCash Account Setup</strong> to set the Admin GCash number and/or upload your GCash QR code so clients know where to send payment.
+                        </p>
+                    @endif
+                </div>
+            </div>
+            <button type="button" onclick="openGcashSettingsModal()" class="px-4 py-2 text-xs font-bold rounded-xl text-blue-700 bg-blue-50 border border-blue-200 hover:bg-blue-100 transition">
+                Customize GCash Account
+            </button>
+        </div>
 
         <!-- Stats -->
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
@@ -327,6 +368,72 @@
     </div>
 </div>
 
+<!-- GCash Account Setup Modal -->
+<div id="gcash-settings-modal" class="fixed inset-0 z-[60] items-center justify-center" style="background:rgba(0,0,0,0.6);backdrop-filter:blur(4px);display:none;" onclick="if(event.target===this)closeGcashSettingsModal()">
+    <div class="bg-white rounded-2xl shadow-2xl mx-4 w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden" style="animation:modalPop .25s cubic-bezier(0.2,0.9,0.4,1.1) both;">
+        <div class="flex items-center justify-between px-6 py-4 border-b border-blue-100" style="background:linear-gradient(135deg,#007dfe,#0055cc);">
+            <div>
+                <h3 class="font-display font-bold text-white text-lg">Customize Admin GCash Account</h3>
+                <p class="text-xs text-blue-100 mt-0.5">Configure the GCash account clients pay into and how-to-pay instructions.</p>
+            </div>
+            <button type="button" onclick="closeGcashSettingsModal()" class="w-8 h-8 rounded-lg bg-white/20 hover:bg-white/30 text-white flex items-center justify-center font-bold">&times;</button>
+        </div>
+        <form method="POST" action="{{ route('payments.gcashSettings.update') }}" enctype="multipart/form-data" class="flex-1 overflow-y-auto p-6 space-y-4">
+            @csrf
+            <div class="flex items-center justify-between p-3 rounded-xl bg-blue-50 border border-blue-100">
+                <div>
+                    <p class="text-xs font-bold text-blue-900">Enable GCash Payment Guide</p>
+                    <p class="text-[11px] text-blue-700">Show Admin GCash account &amp; steps in the Client Portal</p>
+                </div>
+                <input type="hidden" name="gcash_enabled" value="0">
+                <input type="checkbox" name="gcash_enabled" value="1" {{ $gcash['enabled'] ? 'checked' : '' }} class="w-4 h-4 text-blue-600 rounded border-blue-300">
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                    <label class="block text-xs font-semibold text-gray-600 mb-1.5">GCash Account Name *</label>
+                    <input type="text" name="gcash_account_name" required value="{{ old('gcash_account_name', $gcash['account_name']) }}" placeholder="e.g. Juan Dela Cruz" class="w-full text-sm bg-gray-50 rounded-xl px-3 py-2.5 border border-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-400">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-gray-600 mb-1.5">GCash Mobile Number *</label>
+                    <input type="text" name="gcash_account_number" required value="{{ old('gcash_account_number', $gcash['account_number']) }}" placeholder="e.g. 09171234567" class="w-full text-sm bg-gray-50 rounded-xl px-3 py-2.5 border border-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-400">
+                </div>
+            </div>
+
+            <div>
+                <label class="block text-xs font-semibold text-gray-600 mb-1.5">Admin GCash QR Code Image (Optional)</label>
+                @if(!empty($gcash['qr_code_url']))
+                    <div class="flex items-center gap-3 p-3 mb-2 rounded-xl bg-gray-50 border border-gray-200">
+                        <img src="{{ $gcash['qr_code_url'] }}" alt="Current QR" class="w-16 h-16 rounded-lg object-cover border border-gray-300">
+                        <label class="inline-flex items-center gap-2 text-xs text-red-600 font-semibold cursor-pointer">
+                            <input type="checkbox" name="remove_qr_code" value="1" class="rounded border-red-300">
+                            Remove current QR image
+                        </label>
+                    </div>
+                @endif
+                <input type="file" name="gcash_qr_code" accept="image/*" class="w-full text-xs bg-gray-50 rounded-xl px-3 py-2.5 border border-dashed border-gray-300">
+                <p class="text-[11px] text-gray-400 mt-1">Clients can scan this QR directly in the GCash app.</p>
+            </div>
+
+            <div>
+                <label class="block text-xs font-semibold text-gray-600 mb-1.5">How to Pay via GCash (Instructions shown to clients)</label>
+                <textarea name="gcash_instructions" rows="4" class="w-full text-xs bg-gray-50 rounded-xl px-3 py-2.5 border border-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-400">{{ old('gcash_instructions', $gcash['instructions']) }}</textarea>
+            </div>
+
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                <label class="block text-xs font-semibold text-gray-700 mb-1">Optional: PayMongo Secret Key (Instant GCash Redirect)</label>
+                <input type="password" name="paymongo_secret_key" value="{{ old('paymongo_secret_key', $gcash['paymongo_secret_key']) }}" placeholder="sk_test_... or sk_live_... (leave blank for QR/Number + Screenshot flow)" class="w-full text-xs bg-white rounded-xl px-3 py-2 border border-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-400">
+                <p class="text-[11px] text-gray-500 mt-1">If filled, clients also get an instant GCash Checkout button; otherwise they pay via your GCash number/QR above and upload their receipt.</p>
+            </div>
+
+            <div class="flex gap-3 pt-2">
+                <button type="button" onclick="closeGcashSettingsModal()" class="flex-1 px-4 py-2.5 text-sm font-semibold text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-xl">Cancel</button>
+                <button type="submit" class="flex-1 px-4 py-2.5 text-sm font-semibold text-white rounded-xl shadow-md" style="background:linear-gradient(135deg,#007dfe,#0055cc);">Save GCash Account</button>
+            </div>
+        </form>
+    </div>
+</div>
+
 <!-- Reject Payment Modal -->
 <div id="reject-modal" class="fixed inset-0 z-[60] items-center justify-center" style="background:rgba(0,0,0,0.6);backdrop-filter:blur(4px);display:none;">
     <div class="bg-white rounded-2xl shadow-2xl p-6 mx-4 w-full max-w-sm" style="animation:modalPop .25s cubic-bezier(0.2,0.9,0.4,1.1) both;">
@@ -385,8 +492,12 @@ function openPaymentHistory(clientId) {
                             <button onclick="openRejectModal(${p.id},'${data.client}')" class="text-[11px] font-semibold text-red-600 bg-red-50 px-2 py-0.5 rounded hover:bg-red-100">Reject</button>
                            </div>`
                         : `<a href="/payments/${p.id}" class="text-[11px] font-semibold text-blue-600 hover:underline">View</a>`;
+                    const proofMeta = [
+                        p.reference ? `Ref: ${p.reference}` : '',
+                        p.proof_url ? `<a href="${p.proof_url}" target="_blank" class="text-blue-600 hover:underline font-semibold">Proof</a>` : ''
+                    ].filter(Boolean).join(' &middot; ');
                     tbody.innerHTML += `<tr class="hover:bg-gray-50 transition-colors">
-                        <td class="px-4 py-3 font-bold text-gray-800">${p.receipt_number}</td>
+                        <td class="px-4 py-3 font-bold text-gray-800">${p.receipt_number}${proofMeta ? `<div class="text-[11px] font-normal text-gray-500 mt-0.5">${proofMeta}</div>` : ''}</td>
                         <td class="px-4 py-3 text-gray-600">${p.invoice_number}</td>
                         <td class="px-4 py-3 font-bold text-green-600">₱${p.amount}</td>
                         <td class="px-4 py-3"><span class="px-2 py-0.5 rounded text-xs font-semibold bg-gray-100 text-gray-700">${p.payment_method}</span></td>
@@ -412,6 +523,12 @@ function openRejectModal(paymentId, clientName) {
 }
 function closeRejectModal() {
     document.getElementById('reject-modal').style.display = 'none';
+}
+function openGcashSettingsModal() {
+    document.getElementById('gcash-settings-modal').style.display = 'flex';
+}
+function closeGcashSettingsModal() {
+    document.getElementById('gcash-settings-modal').style.display = 'none';
 }
 </script>
 </body>

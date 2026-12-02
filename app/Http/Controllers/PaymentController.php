@@ -8,6 +8,7 @@ use App\Models\Client;
 use App\Models\Billing;
 use App\Models\AdminNotification;
 use App\Mail\PaymentApprovedMail;
+use App\Services\GcashSettingsService;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -85,9 +86,41 @@ class PaymentController extends Controller
             ? Payment::where('approval_status', 'pending')->count()
             : 0;
 
+        $gcash = app(GcashSettingsService::class)->getSettings();
+
         return view('payments.index', compact(
-            'payments', 'search', 'paymentMethod', 'dateFrom', 'dateTo', 'stats', 'pendingApprovalCount'
+            'payments', 'search', 'paymentMethod', 'dateFrom', 'dateTo', 'stats', 'pendingApprovalCount', 'gcash'
         ));
+    }
+
+    /**
+     * Save customized Admin GCash account details, QR code, instructions, and optional PayMongo key.
+     */
+    public function updateGcashSettings(Request $request, GcashSettingsService $gcashService): RedirectResponse
+    {
+        $validated = $request->validate([
+            'gcash_enabled' => ['nullable', 'boolean'],
+            'gcash_account_name' => ['required', 'string', 'max:120'],
+            'gcash_account_number' => ['required', 'string', 'max:30'],
+            'gcash_instructions' => ['nullable', 'string', 'max:2000'],
+            'gcash_qr_code' => ['nullable', 'image', 'mimes:jpeg,png,jpg,webp', 'max:4096'],
+            'remove_qr_code' => ['nullable', 'boolean'],
+            'paymongo_secret_key' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $gcashService->updateSettings(
+            [
+                'gcash_enabled' => $request->boolean('gcash_enabled'),
+                'gcash_account_name' => $validated['gcash_account_name'],
+                'gcash_account_number' => $validated['gcash_account_number'],
+                'gcash_instructions' => ($validated['gcash_instructions'] ?? null) ?: GcashSettingsService::DEFAULT_INSTRUCTIONS,
+                'paymongo_secret_key' => $validated['paymongo_secret_key'] ?? '',
+            ],
+            $request->file('gcash_qr_code'),
+            $request->boolean('remove_qr_code')
+        );
+
+        return back()->with('success', 'Admin GCash account settings updated! Clients now see these payment details in their portal.');
     }
 
     /**
@@ -106,6 +139,8 @@ class PaymentController extends Controller
                 'payment_method'   => $p->payment_method_label,
                 'payment_date'     => \Carbon\Carbon::parse($p->payment_date)->format('M d, Y'),
                 'approval_status'  => $p->approval_status,
+                'reference'        => $p->payment_reference,
+                'proof_url'        => $p->attachment_path ? asset('storage/' . $p->attachment_path) : null,
                 'id'               => $p->id,
             ]);
 
@@ -295,7 +330,13 @@ class PaymentController extends Controller
         }
 
         // Send Gmail confirmation to client
-        Mail::to($payment->client->email)->send(new PaymentApprovedMail($payment));
+        if ($payment->client?->email) {
+            try {
+                Mail::to(trim((string) $payment->client->email))->send(new PaymentApprovedMail($payment));
+            } catch (\Throwable $e) {
+                \Log::error('Failed to send payment approved email: ' . $e->getMessage());
+            }
+        }
 
         return back()->with('success', "Payment from {$payment->client->name} has been approved and confirmation sent via email.");
     }

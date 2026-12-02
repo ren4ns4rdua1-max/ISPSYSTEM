@@ -17,7 +17,7 @@ class ClientPortalCredentialsMail extends Mailable
     {
         $this->client       = $client;
         $this->tempPassword = $tempPassword;
-        $this->portalUrl    = url('/portal');
+        $this->portalUrl    = route('portal.websiteLogin');
     }
 
     public function envelope(): Envelope

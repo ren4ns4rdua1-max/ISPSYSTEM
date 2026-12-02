@@ -9,6 +9,63 @@
     $lastBilling = $client->billings->first();
 @endphp
 
+@if(in_array($client->status, ['pending_approval', 'pending_setup', 'pending_verification', 'pending_installation'], true))
+<div style="background:white;border-radius:18px;padding:22px;border:1px solid #e2e8f0;box-shadow:0 2px 8px rgba(0,0,0,.03);margin-bottom:20px;">
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:14px;">
+        <div>
+            <h3 class="font-display" style="font-size:16px;font-weight:800;color:#0f172a;">
+                @if($client->status === 'pending_verification')
+                    ⏳ Waiting for Admin Verification &amp; Technician Assignment
+                @elseif($client->status === 'pending_installation')
+                    🔧 Technician Assigned — Installation Scheduled
+                @else
+                    📋 Application Progress
+                @endif
+            </h3>
+            <p style="font-size:13px;color:#64748b;margin-top:2px;">
+                @if($client->status === 'pending_verification')
+                    Thank you! Your Valid ID and password have been submitted. Please wait while our admin verifies your ID, approves your account, and assigns a technician. You will receive a Gmail notification once approved.
+                @elseif($client->status === 'pending_installation')
+                    Your Valid ID is verified and a technician has been assigned to install your internet connection.
+                @else
+                    Your application is currently being reviewed by our admin team.
+                @endif
+            </p>
+        </div>
+        <span class="status-{{ $client->status }}" style="font-size:12px;font-weight:700;padding:6px 14px;border-radius:20px;">{{ $client->status_label }}</span>
+    </div>
+
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;">
+        <div style="padding:12px;border-radius:12px;background:#f0fdf4;border:1px solid #bbf7d0;">
+            <p style="font-size:11px;font-weight:700;color:#15803d;">1. Plan Approval</p>
+            <p style="font-size:12px;color:#166534;margin-top:2px;">✓ Plan Approved</p>
+        </div>
+        <div style="padding:12px;border-radius:12px;background:{{ $client->id_photo && $client->password_set_at ? '#f0fdf4' : '#fffbeb' }};border:1px solid {{ $client->id_photo && $client->password_set_at ? '#bbf7d0' : '#fde68a' }};">
+            <p style="font-size:11px;font-weight:700;color:{{ $client->id_photo && $client->password_set_at ? '#15803d' : '#b45309' }};">2. Valid ID &amp; Password</p>
+            <p style="font-size:12px;color:{{ $client->id_photo && $client->password_set_at ? '#166534' : '#92400e' }};margin-top:2px;">{{ $client->id_photo && $client->password_set_at ? '✓ Submitted' : '⏳ Pending Setup' }}</p>
+        </div>
+        <div style="padding:12px;border-radius:12px;background:{{ $client->id_verified_at ? '#f0fdf4' : '#f8fafc' }};border:1px solid {{ $client->id_verified_at ? '#bbf7d0' : '#e2e8f0' }};">
+            <p style="font-size:11px;font-weight:700;color:{{ $client->id_verified_at ? '#15803d' : '#475569' }};">3. Admin Verification</p>
+            <p style="font-size:12px;color:{{ $client->id_verified_at ? '#166534' : '#64748b' }};margin-top:2px;">{{ $client->id_verified_at ? '✓ Verified & Assigned' : '⏳ Waiting Admin' }}</p>
+        </div>
+        <div style="padding:12px;border-radius:12px;background:#f8fafc;border:1px solid #e2e8f0;">
+            <p style="font-size:11px;font-weight:700;color:#475569;">4. Installation</p>
+            <p style="font-size:12px;color:#64748b;margin-top:2px;">{{ $job?->scheduled_date ? $job->scheduled_date->format('M d, Y') : 'Pending Schedule' }}</p>
+        </div>
+    </div>
+
+    @if($client->id_photo)
+    <div style="margin-top:14px;display:flex;align-items:center;gap:14px;padding:12px;background:#f8fafc;border-radius:12px;border:1px solid #e2e8f0;">
+        <img src="{{ asset('storage/' . $client->id_photo) }}" alt="Uploaded Valid ID" style="width:72px;height:48px;object-fit:cover;border-radius:8px;border:1px solid #cbd5e1;">
+        <div>
+            <p style="font-size:12px;font-weight:700;color:#0f172a;">Submitted Valid ID</p>
+            <p style="font-size:11px;color:#64748b;">{{ $client->id_verified_at ? 'Verified by admin on ' . $client->id_verified_at->format('M d, Y g:i A') : 'Under admin review' }}</p>
+        </div>
+    </div>
+    @endif
+</div>
+@endif
+
 {{-- Stats Row --}}
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;margin-bottom:24px;">
     {{-- Account Status --}}
@@ -121,13 +178,19 @@
     <a href="{{ route('portal.billing') }}" style="display:inline-flex;align-items:center;gap:8px;padding:12px 20px;background:linear-gradient(135deg,#dc2626,#b91c1c);color:white;border-radius:14px;font-size:13px;font-weight:700;text-decoration:none;">
         📄 View Invoices
     </a>
-    <a href="{{ route('portal.payments') }}" style="display:inline-flex;align-items:center;gap:8px;padding:12px 20px;background:linear-gradient(135deg,#059669,#047857);color:white;border-radius:14px;font-size:13px;font-weight:700;text-decoration:none;">
-        💳 Make Payment
+    <a href="{{ route('portal.payments') }}" style="display:inline-flex;align-items:center;gap:8px;padding:12px 20px;background:linear-gradient(135deg,#007dfe,#0055cc);color:white;border-radius:14px;font-size:13px;font-weight:700;text-decoration:none;">
+        💳 Pay via GCash / Payment Proof
     </a>
     <a href="{{ route('portal.tickets') }}" style="display:inline-flex;align-items:center;gap:8px;padding:12px 20px;background:linear-gradient(135deg,#7c3aed,#6d28d9);color:white;border-radius:14px;font-size:13px;font-weight:700;text-decoration:none;">
         🎫 Support Ticket
     </a>
 </div>
+
+@if($balance > 0 && !empty($gcash['enabled']))
+<div style="margin-top:20px;">
+    @include('client.partials.gcash-guide', ['gcash' => $gcash, 'context' => 'dashboard'])
+</div>
+@endif
 
 {{-- Pin My Location Card --}}
 <div style="margin-top:20px;background:white;border-radius:18px;padding:22px;border:1px solid #f1f5f9;box-shadow:0 2px 8px rgba(0,0,0,.03);">

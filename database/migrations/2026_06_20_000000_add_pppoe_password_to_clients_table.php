@@ -9,7 +9,9 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('clients', function (Blueprint $table) {
-            $table->string('pppoe_password')->nullable()->after('pppoe_name');
+            if (!Schema::hasColumn('clients', 'pppoe_password')) {
+                $table->string('pppoe_password')->nullable()->after('pppoe_name');
+            }
         });
     }
 

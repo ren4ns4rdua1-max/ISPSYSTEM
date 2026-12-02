@@ -9,8 +9,12 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('technicians', function (Blueprint $table) {
-            $table->timestamp('email_verified_at')->nullable()->after('email');
-            $table->string('email_verification_token', 64)->nullable()->after('email_verified_at');
+            if (!Schema::hasColumn('technicians', 'email_verified_at')) {
+                $table->timestamp('email_verified_at')->nullable()->after('email');
+            }
+            if (!Schema::hasColumn('technicians', 'email_verification_token')) {
+                $table->string('email_verification_token', 64)->nullable()->after('email_verified_at');
+            }
         });
     }
 

@@ -180,6 +180,10 @@
         .status-inactive { background: #f3f4f6; color: #6b7280; border: 1px solid #e5e7eb; }
         .status-suspended { background: #fef3c7; color: #d97706; border: 1px solid #fde68a; }
         .status-cancelled { background: #fef2f2; color: #dc2626; border: 1px solid #fecaca; }
+        .status-pending_approval { background: #f3e8ff; color: #7c3aed; border: 1px solid #e9d5ff; }
+        .status-pending_setup { background: #fef3c7; color: #b45309; border: 1px solid #fde68a; }
+        .status-pending_verification { background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; }
+        .status-pending_installation { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
 
         @keyframes fadeUp { from { opacity:0; transform:translateY(20px); } to { opacity:1; transform:translateY(0); } }
         .detail-card { animation: fadeUp 0.4s ease both; }
@@ -217,7 +221,6 @@
 <!-- ═══════════════════ SIDEBAR ═══════════════════ -->
 
 @include('partials.sidebar')
-
 
 <!-- ===================== MAIN CONTENT ===================== -->
 <div id="main-content" class="flex flex-col flex-1 min-h-screen">
@@ -282,7 +285,7 @@
                                 <h2 class="font-display font-bold text-gray-900 text-xl">{{ $client->name }}</h2>
                                 <p class="text-gray-400 text-sm">{{ $client->email }}</p>
                                 <span class="mt-2 inline-flex px-3 py-1 rounded-full text-xs font-semibold status-{{ $client->status }}">
-                                    {{ ucfirst($client->status) }}
+                                    {{ $client->status_label }}
                                 </span>
                             </div>
                         </div>
@@ -308,11 +311,66 @@
 
                 <div class="p-7">
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        <!-- Contact Information -->
-                        <div class="space-y-4">
-                            <h3 class="font-display font-bold text-gray-800 text-sm uppercase tracking-wide border-b border-gray-100 pb-2">Contact Information</h3>
-                            
-                            <div class="flex items-start gap-3">
+<!-- Contact Information -->
+<div class="space-y-4">
+                        <h3 class="font-display font-bold text-gray-800 text-sm uppercase tracking-wide border-b border-gray-100 pb-2">Contact Information</h3>
+
+                        <div class="flex items-start gap-3">
+                            <div class="w-8 h-8 rounded-lg bg-gray-100 flex items-center justify-center flex-shrink-0">
+                                <svg class="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m0 0v2m0-2h0m0 0H12m0 0V15m7-2a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                                </svg>
+                            </div>
+                            <div class="w-full">
+                                <p class="text-[11px] font-semibold text-gray-400 uppercase tracking-wider">PORTAL Username / Email</p>
+                                <p class="text-sm font-medium text-gray-700">{{ $client->email }}</p>
+                            </div>
+                        </div>
+
+                        <form method="POST" action="{{ route('clients.updatePortalPassword', $client->id) }}" class="mt-3">
+                            @csrf
+                            <div class="space-y-2">
+                                <p class="text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Portal Password (Temp)</p>
+                                <div class="grid grid-cols-1 gap-2">
+                                    <input type="text" name="portal_password" required minlength="8" maxlength="255"
+                                           class="form-input" style="width:100%;padding:0.6rem 0.9rem;border:1.5px solid #e5e7eb;border-radius:12px;font-family:monospace;" placeholder="Enter new portal password"/>
+                                    <button type="submit" class="px-4 py-2 text-sm font-semibold rounded-xl text-white" style="background:linear-gradient(135deg,#dc2626,#b91c1c);">
+                                        Change Portal Password
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="mt-2 text-xs text-gray-400">
+Current temp password: <span class="font-mono">{{ $client->portal_temp_password ?? 'N/A' }}</span>
+                            </div>
+                        </form>
+
+                        <div class="flex items-start gap-3 mt-3">
+                            <div class="w-8 h-8 rounded-lg bg-gray-100 flex items-center justify-center flex-shrink-0">
+                                <svg class="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-2m-8-2h8"/>
+                                </svg>
+                            </div>
+                            <div>
+                                <p class="text-[11px] font-semibold text-gray-400 uppercase tracking-wider">PPPoE Password</p>
+                                <p class="text-sm font-medium text-gray-700 font-mono">{{ $client->pppoe_password }}</p>
+                            </div>
+                        </div>
+
+                        <form method="POST" action="{{ route('clients.updatePppoePassword', $client->id) }}" class="mt-3">
+                            @csrf
+                            <div class="space-y-2">
+                                <p class="text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Change PPPoE Password</p>
+                                <div class="grid grid-cols-1 gap-2">
+                                    <input type="text" name="pppoe_password" required minlength="1" maxlength="255"
+                                           class="form-input" style="width:100%;padding:0.6rem 0.9rem;border:1.5px solid #e5e7eb;border-radius:12px;font-family:monospace;" placeholder="Enter new PPPoE password"/>
+                                    <button type="submit" class="px-4 py-2 text-sm font-semibold rounded-xl text-white" style="background:linear-gradient(135deg,#2563eb,#1d4ed8);">
+                                        Change PPPoE Password
+                                    </button>
+                                </div>
+                            </div>
+                        </form>
+                        
+                        <div class="flex items-start gap-3">
                                 <div class="w-8 h-8 rounded-lg bg-gray-100 flex items-center justify-center flex-shrink-0">
                                     <svg class="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/>
@@ -345,6 +403,42 @@
                                 <div>
                                     <p class="text-[11px] font-semibold text-gray-400 uppercase tracking-wider">PPPoE Name</p>
                                     <p class="text-sm font-medium text-gray-700">{{ $client->pppoe_name }}</p>
+                                </div>
+                            </div>
+
+                            <div class="flex items-start gap-3">
+                                <div class="w-8 h-8 rounded-lg bg-gray-100 flex items-center justify-center flex-shrink-0">
+                                    <svg class="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-2m-8-2h8"/>
+                                    </svg>
+                                </div>
+                                <div>
+                                    <p class="text-[11px] font-semibold text-gray-400 uppercase tracking-wider">PPPoE Password</p>
+                                    <p class="text-sm font-medium text-gray-700">{{ $client->pppoe_password }}</p>
+                                </div>
+                            </div>
+
+                            <div class="flex items-start gap-3">
+                                <div class="w-8 h-8 rounded-lg bg-gray-100 flex items-center justify-center flex-shrink-0">
+                                    <svg class="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 17l-5-5 5-5m-5 5h10"/>
+                                    </svg>
+                                </div>
+                                <div>
+                                    <p class="text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Portal Username / Email</p>
+                                    <p class="text-sm font-medium text-gray-700">{{ $client->email }}</p>
+                                </div>
+                            </div>
+
+                            <div class="flex items-start gap-3">
+                                <div class="w-8 h-8 rounded-lg bg-gray-100 flex items-center justify-center flex-shrink-0">
+                                    <svg class="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 8V6a5 5 0 0110 0v2m-9 0h8m-8 0a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2V10a2 2 0 00-2-2"/>
+                                    </svg>
+                                </div>
+                                <div>
+                                    <p class="text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Portal Password (Temp)</p>
+                                    <p class="text-sm font-medium text-gray-700">{{ $client->portal_temp_password }}</p>
                                 </div>
                             </div>
                         </div>
@@ -465,6 +559,99 @@
                     </div>
                 </div>
             </div>
+
+            <!-- Valid ID & Onboarding Verification -->
+            <div class="detail-card bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+                <div class="px-6 py-4 border-b border-gray-100 flex items-center justify-between" style="background:linear-gradient(90deg,#f0f9ff,#fff);">
+                    <div>
+                        <h3 class="font-display font-bold text-gray-800">Identity Verification &amp; Onboarding</h3>
+                        <p class="text-xs text-gray-400">2-Stage Plan Approval, Valid ID &amp; Password Setup</p>
+                    </div>
+                    <span class="px-3 py-1 rounded-full text-xs font-semibold status-{{ $client->status }}">{{ $client->status_label }}</span>
+                </div>
+                <div class="p-6 grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
+                    <div class="space-y-3 text-sm">
+                        <div class="flex justify-between border-b border-gray-100 pb-2">
+                            <span class="text-gray-500">Password Created</span>
+                            <span class="font-semibold {{ $client->password_set_at ? 'text-emerald-700' : 'text-amber-600' }}">
+                                {{ $client->password_set_at ? '✓ ' . $client->password_set_at->format('M d, Y g:i A') : 'Not yet set' }}
+                            </span>
+                        </div>
+                        <div class="flex justify-between border-b border-gray-100 pb-2">
+                            <span class="text-gray-500">ID Verification</span>
+                            <span class="font-semibold {{ $client->id_verified_at ? 'text-emerald-700' : 'text-amber-600' }}">
+                                {{ $client->id_verified_at ? '✓ Verified ' . $client->id_verified_at->format('M d, Y g:i A') : ($client->id_photo ? 'Pending Admin Review' : 'Awaiting Upload') }}
+                            </span>
+                        </div>
+                        <div class="flex flex-wrap gap-2 pt-2">
+                            @if($client->status === 'pending_approval')
+                                <form method="POST" action="{{ route('clients.approve', $client->id) }}">
+                                    @csrf
+                                    <button type="submit" class="px-4 py-2 text-xs font-bold text-white bg-green-600 hover:bg-green-700 rounded-xl">
+                                        ✓ Approve Plan &amp; Send Setup Email
+                                    </button>
+                                </form>
+                            @elseif($client->status === 'pending_setup')
+                                <form method="POST" action="{{ route('clients.resendSetup', $client->id) }}" class="flex flex-wrap items-center gap-2">
+                                    @csrf
+                                    <input type="email" name="override_email" value="{{ $client->email }}" required
+                                           class="px-3 py-1.5 text-xs border border-gray-200 rounded-xl bg-white" placeholder="Recipient email">
+                                    <button type="submit" class="px-4 py-2 text-xs font-bold text-amber-800 bg-amber-50 border border-amber-200 hover:bg-amber-100 rounded-xl">
+                                        Resend Setup Gmail
+                                    </button>
+                                </form>
+                                @if($client->magic_login_token)
+                                    <div class="w-full mt-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+                                        <p class="font-semibold text-gray-600 mb-1">Direct Setup Link:</p>
+                                        <div class="flex items-center gap-2">
+                                            <input type="text" readonly value="{{ route('portal.magicLogin', $client->magic_login_token) }}"
+                                                   class="flex-1 px-2.5 py-1 text-[11px] font-mono bg-white border border-gray-200 rounded-lg text-gray-700">
+                                            <button type="button" onclick="navigator.clipboard?.writeText('{{ route('portal.magicLogin', $client->magic_login_token) }}'); this.textContent='Copied!';"
+                                                    class="px-3 py-1 text-[11px] font-bold bg-indigo-600 text-white rounded-lg">Copy</button>
+                                        </div>
+                                    </div>
+                                @endif
+                            @elseif($client->status === 'pending_verification')
+                                <a href="{{ route('clients.pending', ['stage' => 'pending_verification']) }}" class="px-4 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl">
+                                    Verify ID &amp; Assign Technician →
+                                </a>
+                            @endif
+                        </div>
+                    </div>
+                    <div>
+                        <p class="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-2">Submitted Valid ID</p>
+                        @if($client->id_photo)
+                            <a href="{{ asset('storage/' . $client->id_photo) }}" target="_blank" class="block">
+                                <img src="{{ asset('storage/' . $client->id_photo) }}" alt="Valid ID" class="w-full max-h-48 object-contain rounded-xl border border-gray-200 bg-slate-50 p-1">
+                            </a>
+                            <p class="text-[11px] text-sky-600 mt-1">Click image to view full size ↗</p>
+                        @else
+                            <div class="p-6 rounded-xl border border-dashed border-gray-200 bg-gray-50 text-center text-xs text-gray-400">
+                                No Valid ID uploaded yet.
+                            </div>
+                        @endif
+                    </div>
+                </div>
+            </div>
+
+            <!-- In-System Location Map -->
+            @if($client->latitude && $client->longitude)
+            <div class="detail-card bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+                <div class="px-6 py-4 border-b border-gray-100 flex items-center justify-between flex-wrap gap-3" style="background:linear-gradient(90deg,#eff6ff,#fff);">
+                    <div>
+                        <h3 class="font-display font-bold text-gray-800">Pinned Client Location</h3>
+                        <p class="text-xs text-gray-500">{{ $client->barangay }} ({{ number_format((float)$client->latitude, 6) }}, {{ number_format((float)$client->longitude, 6) }})</p>
+                    </div>
+                    <button type="button" onclick="routeToClientOnShow()" class="px-4 py-2 text-xs font-bold text-white rounded-xl shadow-sm" style="background:linear-gradient(135deg,#1d4ed8,#2563eb);">
+                        🧭 Route From My Location
+                    </button>
+                </div>
+                <div class="p-4 space-y-3">
+                    <div id="client-show-route-status" style="display:none;" class="px-3 py-2 rounded-xl bg-blue-50 border border-blue-100 text-xs font-semibold text-blue-800"></div>
+                    <div id="client-show-map" style="height:280px;width:100%;border-radius:14px;overflow:hidden;border:1px solid #e2e8f0;"></div>
+                </div>
+            </div>
+            @endif
 
             <!-- Quick Actions & Workflow -->
             <div class="detail-card bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
@@ -661,6 +848,70 @@
 
 
 @include('partials.sidebar-js')
+
+@if($client->latitude && $client->longitude)
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+    let showMap = null, showRouteLine = null, showUserMarker = null;
+    const showLat = {{ (float)$client->latitude }};
+    const showLng = {{ (float)$client->longitude }};
+
+    document.addEventListener('DOMContentLoaded', function () {
+        showMap = L.map('client-show-map').setView([showLat, showLng], 16);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '© OpenStreetMap'
+        }).addTo(showMap);
+        const icon = L.divIcon({
+            html: '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="36" viewBox="0 0 28 36"><path d="M14 0C6.268 0 0 6.268 0 14c0 9.333 14 22 14 22S28 23.333 28 14C28 6.268 21.732 0 14 0z" fill="#dc2626"/><circle cx="14" cy="14" r="6" fill="white"/></svg>',
+            className: '', iconSize: [28, 36], iconAnchor: [14, 36], popupAnchor: [0, -34]
+        });
+        L.marker([showLat, showLng], { icon }).addTo(showMap)
+            .bindPopup('<b>{{ addslashes($client->name) }}</b><br>{{ addslashes($client->barangay) }}')
+            .openPopup();
+    });
+
+    function routeToClientOnShow() {
+        const statusEl = document.getElementById('client-show-route-status');
+        statusEl.style.display = 'block';
+        statusEl.textContent = 'Detecting your GPS location...';
+
+        if (!navigator.geolocation) {
+            statusEl.textContent = 'GPS is not supported by your browser.';
+            return;
+        }
+        navigator.geolocation.getCurrentPosition(async function (pos) {
+            const uLat = pos.coords.latitude, uLng = pos.coords.longitude;
+            if (showUserMarker) showMap.removeLayer(showUserMarker);
+            showUserMarker = L.circleMarker([uLat, uLng], {
+                radius: 8, color: '#fff', weight: 3, fillColor: '#2563eb', fillOpacity: 1
+            }).addTo(showMap).bindPopup('<b>You are here</b>');
+            showMap.fitBounds([[uLat, uLng], [showLat, showLng]], { padding: [40, 40] });
+
+            try {
+                const res = await fetch(`https://router.project-osrm.org/route/v1/driving/${uLng},${uLat};${showLng},${showLat}?overview=full&geometries=geojson`);
+                const data = await res.json();
+                if (data.routes && data.routes[0]) {
+                    const route = data.routes[0];
+                    const km = (route.distance / 1000).toFixed(2);
+                    const mins = Math.max(1, Math.ceil(route.duration / 60));
+                    statusEl.textContent = `In-System Route: ${km} km · ~${mins} min`;
+                    if (showRouteLine) showMap.removeLayer(showRouteLine);
+                    const coords = route.geometry.coordinates.map(p => [p[1], p[0]]);
+                    showRouteLine = L.polyline(coords, { color: '#2563eb', weight: 5, opacity: 0.8 }).addTo(showMap);
+                    return;
+                }
+            } catch (e) {}
+
+            if (showRouteLine) showMap.removeLayer(showRouteLine);
+            showRouteLine = L.polyline([[uLat, uLng], [showLat, showLng]], { color: '#2563eb', weight: 4, dashArray: '8,8' }).addTo(showMap);
+            statusEl.textContent = 'Direct line route shown inside system.';
+        }, function () {
+            statusEl.textContent = 'Location permission denied. Showing client pin only.';
+        }, { enableHighAccuracy: true, timeout: 10000 });
+    }
+</script>
+@endif
 
 </body>
 </html>

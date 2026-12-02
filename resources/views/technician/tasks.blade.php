@@ -23,7 +23,7 @@
         .nav-icon { width: 32px; height: 32px; border-radius: 10px; display: flex; align-items: center; justify-content: center; background: rgba(255,255,255,0.06); }
         .nav-section-label { font-size: 10px; font-weight: 800; letter-spacing: 0.15em; text-transform: uppercase; color: rgba(220,38,38,0.55); font-family: 'Syne', sans-serif; padding: 12px 12px 4px; }
         #main-content { margin-left: 260px; width: calc(100% - 260px); height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
-        .topbar { background: rgba(255, 248, 245, 0.98); border-bottom: 1px solid rgba(220,38,38,0.18); padding: 0 32px; height: 70px; display: flex; align-items: center; justify-content: space-between; }
+        .topbar { background: rgba(255, 248, 245, 0.98); border-bottom: 1px solid rgba(220,38,38,0.18); padding: 0 32px; height: 70px; display: flex; align-items: center; justify-content: space-between; position: relative; z-index: 40; }
         .main-scroll { flex: 1; overflow-y: auto; padding: 28px 32px; }
         .avatar { width: 44px; height: 44px; border-radius: 16px; background: linear-gradient(125deg, #dc2626, #ea580c); display: flex; align-items: center; justify-content: center; color: white; font-weight: 800; font-size: 16px; }
         .section-card { background: white; border-radius: 28px; border: 1px solid #ffe0dc; box-shadow: 0 8px 20px rgba(0,0,0,0.02); overflow: hidden; }
@@ -102,11 +102,22 @@
     <header class="topbar">
         <div><h1 class="font-display font-black text-2xl tracking-tight text-gray-900">My Tasks</h1><p class="text-red-600 text-xs font-bold mt-0.5">⚡ {{ $stats['pendingJobs'] }} pending jobs</p></div>
         <div class="flex items-center gap-4">
+            @include('technician.partials.notification-bell')
             <div class="avatar">{{ $initials }}</div>
         </div>
     </header>
 
     <div class="main-scroll">
+        @if(session('success'))
+        <div class="mb-4 px-5 py-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-semibold">
+            {{ session('success') }}
+        </div>
+        @endif
+        @if(session('error'))
+        <div class="mb-4 px-5 py-3.5 rounded-2xl bg-red-50 border border-red-200 text-red-800 text-sm font-semibold">
+            {{ session('error') }}
+        </div>
+        @endif
         <div class="section-card">
             <div class="section-header flex justify-between items-center">
                 <div><h2 class="font-display font-bold text-xl text-gray-800">📋 Assigned Tasks</h2><p class="text-gray-400 text-xs">Your pending and active jobs</p></div>
@@ -133,14 +144,27 @@
                     </thead>
                     <tbody>
                         @forelse($tasks as $task)
+                        @php
+                            $badgeClass = match($task->job_type) {
+                                'disconnection', 'repair' => 'job-repair',
+                                'upgrade', 'reconnection' => 'job-upgrade',
+                                default => 'job-install',
+                            };
+                        @endphp
                         <tr>
                             <td>
                                 <div class="flex gap-3">
                                     <div class="client-avatar">{{ substr($task->client->name, 0, 2) }}</div>
-                                    <div><p class="font-black text-gray-800">{{ $task->client->name }}</p><p class="text-xs text-gray-400">PPPoE: {{ $task->client->username ?? 'N/A' }}</p></div>
+                                    <div>
+                                        <p class="font-black text-gray-800">{{ $task->client->name }}</p>
+                                        <p class="text-xs text-gray-400">PPPoE: {{ $task->client->pppoe_name ?? 'N/A' }} &middot; {{ $task->client->phone_number ?? '' }}</p>
+                                        @if($task->notes)
+                                            <p class="text-xs text-gray-600 mt-1">{{ \Illuminate\Support\Str::limit($task->notes, 90) }}</p>
+                                        @endif
+                                    </div>
                                 </div>
                             </td>
-                            <td><span class="job-badge job-install">{{ $task->job_type_label }}</span></td>
+                            <td><span class="job-badge {{ $badgeClass }}">{{ $task->job_type_label }}</span></td>
                             <td>
                                 @php $hasCoords = $task->client->latitude && $task->client->longitude; @endphp
                                 <div class="text-sm">
@@ -166,14 +190,14 @@
                             <td class="text-right">
                                 <div class="flex gap-2 justify-end">
                                     @if($task->status === 'assigned')
-                                    @php $hasCoords = $task->client->latitude && $task->client->longitude; @endphp
-                                    <div id="action-{{ $task->id }}">
+                                    <div id="action-{{ $task->id }}" class="flex gap-2 justify-end">
                                         <button type="button" class="btn-start"
                                             onclick="startJobWithMap({{ $task->id }}, {{ $task->client->latitude ?? 'null' }}, {{ $task->client->longitude ?? 'null' }}, '{{ addslashes($task->client->name) }}', '{{ addslashes($task->client->barangay) }}')">Start</button>
+                                        <button type="button" onclick="openCompleteModal({{ $task->id }})" class="btn-start" style="background:linear-gradient(105deg,#059669,#047857);">Complete</button>
                                     </div>
                                     @elseif($task->status === 'in_progress')
                                     <div id="action-{{ $task->id }}">
-                                        <button onclick="openCompleteModal({{ $task->id }})" class="btn-start" style="background:linear-gradient(105deg,#059669,#047857);">Complete</button>
+                                        <button type="button" onclick="openCompleteModal({{ $task->id }})" class="btn-start" style="background:linear-gradient(105deg,#059669,#047857);">Complete</button>
                                     </div>
                                     @elseif($task->status === 'completed')
                                     <span class="text-xs font-semibold text-emerald-600">✓ Done</span>
@@ -269,15 +293,23 @@
             <div class="route-pill" style="flex:0 0 auto;"><div class="rval"><span class="loc-badge loc-wait" id="loc-status-badge">Locating…</span></div><div class="rlbl">GPS</div></div>
         </div>
         <!-- Map -->
-        <div style="padding:0 16px;flex:1;overflow:hidden;">
-            <div id="nav-map" style="height:300px;width:100%;border-radius:14px;"></div>
+        <div style="padding:0 16px;flex:1;overflow-y:auto;">
+            <div id="nav-map" style="height:290px;width:100%;border-radius:14px;"></div>
+            <div id="nav-steps-panel" style="display:none;margin-top:10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:12px;max-height:140px;overflow-y:auto;">
+                <p style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#475569;margin-bottom:6px;">In-System Turn-by-Turn Directions</p>
+                <ol id="nav-steps-list" style="margin:0;padding-left:18px;font-size:12px;color:#334155;line-height:1.55;"></ol>
+            </div>
         </div>
         <!-- Footer buttons -->
-        <div style="padding:12px 16px 14px;display:flex;gap:10px;flex-shrink:0;">
-            <a id="google-directions-btn" href="#" target="_blank"
-               style="flex:1;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:12px;background:linear-gradient(135deg,#1d4ed8,#2563eb);color:white;border-radius:14px;font-size:13px;font-weight:700;text-decoration:none;">
-                🧭 Open Google Maps Navigation
-            </a>
+        <div style="padding:12px 16px 14px;display:flex;gap:10px;flex-shrink:0;flex-wrap:wrap;">
+            <button type="button" id="refresh-route-btn" onclick="refreshInSystemRoute()"
+               style="flex:1;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:12px;background:linear-gradient(135deg,#1d4ed8,#2563eb);color:white;border:none;border-radius:14px;font-size:13px;font-weight:700;cursor:pointer;">
+                🧭 Refresh In-System Route
+            </button>
+            <button type="button" id="toggle-steps-btn" onclick="toggleNavSteps()"
+               style="padding:12px 16px;background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;border-radius:14px;font-size:13px;font-weight:700;cursor:pointer;">
+                📋 Steps
+            </button>
             <button id="confirm-start-btn" onclick="confirmStartJob()"
                     style="flex:1;padding:12px;background:linear-gradient(135deg,#dc2626,#b91c1c);color:white;border:none;border-radius:14px;font-size:13px;font-weight:700;cursor:pointer;">
                 ✅ Start Job
@@ -288,6 +320,7 @@
 
 <script>
     let navMap = null, currentJobId = null, watchId = null, techMarker = null, routeLine = null, routeTimer = null;
+    let activeClientCoords = null, activeTechCoords = null;
 
     const _clientIcon = L.divIcon({
         html: '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="42" viewBox="0 0 32 42"><path d="M16 0C7.163 0 0 7.163 0 16c0 10.667 16 26 16 26S32 26.667 32 16C32 7.163 24.837 0 16 0z" fill="#dc2626"/><circle cx="16" cy="16" r="7" fill="white"/><circle cx="16" cy="16" r="4" fill="#dc2626"/></svg>',
@@ -297,6 +330,18 @@
         html: '<div class="tech-dot"></div>',
         className: '', iconSize: [18, 18], iconAnchor: [9, 9]
     });
+
+    function escapeText(str) {
+        return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function haversineKm(lat1, lon1, lat2, lon2) {
+        const toRad = d => d * Math.PI / 180;
+        const R = 6371;
+        const dLat = toRad(lat2 - lat1), dLon = toRad(lon2 - lon1);
+        const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+        return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
 
     function startJobWithMap(jobId, cLat, cLng, name, barangay) {
         currentJobId = jobId;
@@ -311,6 +356,8 @@
         document.getElementById('confirm-start-btn').style.display = jobId ? 'block' : 'none';
         document.getElementById('route-dist').textContent = '—';
         document.getElementById('route-eta').textContent = '—';
+        document.getElementById('nav-steps-panel').style.display = 'none';
+        document.getElementById('nav-steps-list').innerHTML = '';
         setLocBadge('wait');
         setTimeout(() => initNavMap(cLat, cLng, name, barangay), 80);
     }
@@ -325,23 +372,22 @@
     function initNavMap(cLat, cLng, name, barangay) {
         if (navMap) { navMap.remove(); navMap = null; }
         if (watchId) { navigator.geolocation.clearWatch(watchId); watchId = null; }
-        techMarker = null; routeLine = null;
+        techMarker = null; routeLine = null; activeTechCoords = null;
+        if (routeTimer) { clearTimeout(routeTimer); routeTimer = null; }
 
         const hasClient = !!(cLat && cLng);
-        navMap = L.map('nav-map').setView(hasClient ? [cLat, cLng] : [12.8797, 121.7740], hasClient ? 15 : 7);
+        activeClientCoords = hasClient ? [Number(cLat), Number(cLng)] : null;
+        navMap = L.map('nav-map').setView(hasClient ? activeClientCoords : [12.8797, 121.7740], hasClient ? 15 : 7);
         L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
             attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>', maxZoom: 19
         }).addTo(navMap);
 
         if (hasClient) {
-            L.marker([cLat, cLng], { icon: _clientIcon })
+            L.marker(activeClientCoords, { icon: _clientIcon })
                 .addTo(navMap)
-                .bindPopup('<b style="font-size:13px;">📍 ' + name + '</b><br><span style="color:#64748b;font-size:12px;">' + barangay + '</span>')
+                .bindPopup('<b style="font-size:13px;">📍 ' + escapeText(name) + '</b><br><span style="color:#64748b;font-size:12px;">' + escapeText(barangay) + '</span>')
                 .openPopup();
-            document.getElementById('google-directions-btn').href =
-                'https://www.google.com/maps/dir/?api=1&destination=' + cLat + ',' + cLng + '&travelmode=driving';
         } else {
-            document.getElementById('google-directions-btn').href = '#';
             document.getElementById('nav-map-subtitle').textContent = barangay + ' — No GPS coordinates saved';
             setLocBadge('err');
         }
@@ -350,54 +396,91 @@
 
         watchId = navigator.geolocation.watchPosition(function(pos) {
             const tLat = pos.coords.latitude, tLng = pos.coords.longitude;
+            activeTechCoords = [tLat, tLng];
 
             if (techMarker) {
-                techMarker.setLatLng([tLat, tLng]);
+                techMarker.setLatLng(activeTechCoords);
             } else {
-                techMarker = L.marker([tLat, tLng], { icon: _techIcon, zIndexOffset: 1000 })
+                techMarker = L.marker(activeTechCoords, { icon: _techIcon, zIndexOffset: 1000 })
                     .addTo(navMap)
                     .bindPopup('<b style="font-size:12px;">🔵 You are here</b>');
             }
 
             setLocBadge('ok');
-            document.getElementById('nav-map-subtitle').textContent = barangay + ' — GPS active';
+            document.getElementById('nav-map-subtitle').textContent = barangay + ' — In-system GPS navigation active';
 
             if (hasClient) {
-                document.getElementById('google-directions-btn').href =
-                    'https://www.google.com/maps/dir/?api=1&origin=' + tLat + ',' + tLng +
-                    '&destination=' + cLat + ',' + cLng + '&travelmode=driving';
-
-                navMap.fitBounds([[tLat, tLng], [cLat, cLng]], { padding: [50, 50] });
-                drawRoute(tLat, tLng, cLat, cLng);
+                navMap.fitBounds([activeTechCoords, activeClientCoords], { padding: [50, 50] });
+                drawRoute(tLat, tLng, activeClientCoords[0], activeClientCoords[1], false);
             }
         }, function() { setLocBadge('err'); }, { enableHighAccuracy: true, maximumAge: 5000 });
     }
 
-    function drawRoute(tLat, tLng, cLat, cLng) {
-        if (routeTimer) return; // debounce: fetch at most every 12s
+    function refreshInSystemRoute() {
+        if (!navMap || !activeClientCoords) return;
+        if (activeTechCoords) {
+            navMap.fitBounds([activeTechCoords, activeClientCoords], { padding: [50, 50] });
+            drawRoute(activeTechCoords[0], activeTechCoords[1], activeClientCoords[0], activeClientCoords[1], true);
+        } else if (navigator.geolocation) {
+            navigator.geolocation.getCurrentPosition(function(pos) {
+                activeTechCoords = [pos.coords.latitude, pos.coords.longitude];
+                navMap.fitBounds([activeTechCoords, activeClientCoords], { padding: [50, 50] });
+                drawRoute(activeTechCoords[0], activeTechCoords[1], activeClientCoords[0], activeClientCoords[1], true);
+            });
+        }
+    }
+
+    function toggleNavSteps() {
+        const panel = document.getElementById('nav-steps-panel');
+        panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
+    }
+
+    function drawRoute(tLat, tLng, cLat, cLng, force) {
+        if (routeTimer && !force) return; // debounce: fetch at most every 12s
+        if (routeTimer) clearTimeout(routeTimer);
         routeTimer = setTimeout(function() { routeTimer = null; }, 12000);
 
-        fetch('https://router.project-osrm.org/route/v1/driving/' + tLng + ',' + tLat + ';' + cLng + ',' + cLat + '?overview=full&geometries=geojson')
+        fetch('https://router.project-osrm.org/route/v1/driving/' + tLng + ',' + tLat + ';' + cLng + ',' + cLat + '?overview=full&geometries=geojson&steps=true')
             .then(function(r) { return r.json(); })
             .then(function(data) {
-                if (!navMap || !data.routes || !data.routes[0]) return;
+                if (!navMap || !data.routes || !data.routes[0]) throw new Error('No route');
                 var route = data.routes[0];
                 var km = (route.distance / 1000).toFixed(1);
-                var mins = Math.ceil(route.duration / 60);
+                var mins = Math.max(1, Math.ceil(route.duration / 60));
                 document.getElementById('route-dist').textContent = km + ' km';
                 document.getElementById('route-eta').textContent = mins < 60 ? mins + ' min' : (mins / 60).toFixed(1) + ' hr';
                 if (routeLine) navMap.removeLayer(routeLine);
                 var coords = route.geometry.coordinates.map(function(c) { return [c[1], c[0]]; });
-                routeLine = L.polyline(coords, { color: '#2563eb', weight: 5, opacity: 0.75, lineJoin: 'round' }).addTo(navMap);
+                routeLine = L.polyline(coords, { color: '#2563eb', weight: 5, opacity: 0.8, lineJoin: 'round' }).addTo(navMap);
+
+                var steps = (route.legs && route.legs[0] && route.legs[0].steps) ? route.legs[0].steps : [];
+                var listEl = document.getElementById('nav-steps-list');
+                if (steps.length > 0 && listEl) {
+                    listEl.innerHTML = steps.map(function(s) {
+                        var action = (s.maneuver && s.maneuver.type) ? s.maneuver.type.replace('_', ' ') : 'Continue';
+                        var mod = (s.maneuver && s.maneuver.modifier) ? ' ' + s.maneuver.modifier : '';
+                        var road = s.name ? ' onto <b>' + escapeText(s.name) + '</b>' : '';
+                        var d = s.distance >= 1000 ? (s.distance / 1000).toFixed(1) + ' km' : Math.round(s.distance) + ' m';
+                        return '<li>' + escapeText(action + mod) + road + ' <span style="color:#94a3b8;">(' + d + ')</span></li>';
+                    }).join('');
+                }
             })
-            .catch(function() {});
+            .catch(function() {
+                if (!navMap) return;
+                var directKm = haversineKm(tLat, tLng, cLat, cLng).toFixed(1);
+                document.getElementById('route-dist').textContent = directKm + ' km';
+                document.getElementById('route-eta').textContent = 'Direct';
+                if (routeLine) navMap.removeLayer(routeLine);
+                routeLine = L.polyline([[tLat, tLng], [cLat, cLng]], { color: '#2563eb', weight: 4, dashArray: '8,8' }).addTo(navMap);
+            });
     }
 
     function closeNavMap() {
         document.getElementById('nav-map-modal').style.display = 'none';
         if (navMap) { navMap.remove(); navMap = null; }
         if (watchId) { navigator.geolocation.clearWatch(watchId); watchId = null; }
-        techMarker = null; routeLine = null; currentJobId = null;
+        if (routeTimer) { clearTimeout(routeTimer); routeTimer = null; }
+        techMarker = null; routeLine = null; currentJobId = null; activeClientCoords = null; activeTechCoords = null;
     }
 
     function confirmStartJob() {

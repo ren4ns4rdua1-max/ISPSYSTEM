@@ -186,6 +186,8 @@
         .status-suspended { background: #fef3c7; color: #d97706; border: 1px solid #fde68a; }
         .status-cancelled { background: #fef2f2; color: #dc2626; border: 1px solid #fecaca; }
         .status-pending_approval { background: #f3e8ff; color: #7c3aed; border: 1px solid #e9d5ff; }
+        .status-pending_setup { background: #fef3c7; color: #b45309; border: 1px solid #fde68a; }
+        .status-pending_verification { background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; }
         .status-pending_installation { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
 
         /* Button hover effects */
@@ -222,7 +224,7 @@
         }
         
         /* Map modal */
-        #map-modal-container { height: 500px; width: 100%; border-radius: 12px; overflow: hidden; }
+        #map-modal-container { height: 460px; width: 100%; border-radius: 12px; overflow: hidden; }
         .leaflet-popup-content { font-family: 'DM Sans', sans-serif; font-size: 13px; }
 
         /* Pagination styling */
@@ -337,6 +339,8 @@
 <select name="status" onchange="this.form.submit()" class="text-xs font-semibold bg-white border border-gray-200 rounded-lg px-3 py-2 text-gray-700 focus:outline-none focus:ring-2 focus:ring-red-300 cursor-pointer">
                         <option value="">All Status</option>
                         <option value="pending_approval" {{ $status == 'pending_approval' ? 'selected' : '' }}>Pending Approval</option>
+                        <option value="pending_setup" {{ $status == 'pending_setup' ? 'selected' : '' }}>Awaiting ID &amp; Password</option>
+                        <option value="pending_verification" {{ $status == 'pending_verification' ? 'selected' : '' }}>Pending ID Verification</option>
                         <option value="pending_installation" {{ $status == 'pending_installation' ? 'selected' : '' }}>Pending Installation</option>
                         <option value="active" {{ $status == 'active' ? 'selected' : '' }}>Active</option>
                         <option value="inactive" {{ $status == 'inactive' ? 'selected' : '' }}>Inactive</option>
@@ -346,6 +350,12 @@
                 </form>
             </div>
             <div class="flex items-center gap-2">
+                <a href="{{ route('clients.pending') }}" class="inline-flex items-center gap-2 px-4 py-2.5 font-semibold text-sm rounded-xl shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-300" style="background:#faf5ff;color:#7c3aed;border:1px solid #e9d5ff;">
+                    Pending Queue
+                    @if(($pendingActionCount ?? 0) > 0)
+                        <span class="px-2 py-0.5 text-[11px] font-bold rounded-full bg-purple-600 text-white">{{ $pendingActionCount }}</span>
+                    @endif
+                </a>
                 <button onclick="openMapModal(null)" class="inline-flex items-center gap-2 px-5 py-2.5 font-semibold text-sm rounded-xl shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-300" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"/></svg>
                     View Map
@@ -480,31 +490,72 @@
                                     </td>
                                     <td class="px-6 py-4 whitespace-nowrap">
                                         <span class="px-2.5 py-1 rounded-full text-xs font-semibold status-{{ $client->status }}">
-                                            {{ ucfirst($client->status) }}
+                                            {{ $client->status_label }}
                                         </span>
                                     </td>
 <td class="px-6 py-4 whitespace-nowrap text-right">
                                         <div class="flex items-center justify-end gap-2">
                                             @if($client->status === 'pending_approval')
-                                                <!-- Approve button for pending clients -->
+                                                <!-- Stage 1: Approve Plan & Send Setup Link -->
                                                 <form method="POST" action="{{ route('clients.approve', $client->id) }}" class="inline">
                                                     @csrf
                                                     <button type="submit" class="action-btn inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[12px] font-semibold rounded-lg transition-all hover:shadow-sm text-white bg-green-600 hover:bg-green-700">
                                                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
                                                         </svg>
-                                                        Approve
+                                                        Approve Plan
                                                     </button>
                                                 </form>
-                                                <!-- Approve & Assign button -->
-                                                <button type="button" onclick="openAssignModal({{ $client->id }}, '{{ addslashes($client->name) }}', '{{ addslashes($client->email) }}', {{ $client->id }})"
-                                                        class="action-btn inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[12px] font-semibold rounded-lg transition-all hover:shadow-sm"
-                                                        style="color:#7c3aed;background:#f3e8ff;border:1px solid #e9d5ff;">
+                                                <a href="{{ route('clients.show', $client->id) }}"
+                                                   class="action-btn inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-semibold rounded-lg transition-all hover:shadow-sm"
+                                                   style="color:#059669;background:#ecfdf5;border:1px solid #d1fae5;">
+                                                    View
+                                                </a>
+                                                <form method="POST" action="{{ route('clients.reject', $client->id) }}" class="inline">
+                                                    @csrf
+                                                    <button type="submit" class="action-btn inline-flex items-center gap-1 px-3 py-1.5 text-[12px] font-semibold rounded-lg transition-all hover:shadow-sm text-red-700 bg-red-50 border border-red-200 hover:bg-red-100">
+                                                        Reject
+                                                    </button>
+                                                </form>
+                                            @elseif($client->status === 'pending_setup')
+                                                <!-- Waiting for client to upload Valid ID & create password -->
+                                                <form method="POST" action="{{ route('clients.resendSetup', $client->id) }}" class="inline">
+                                                    @csrf
+                                                    <button type="submit" class="action-btn inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-semibold rounded-lg transition-all hover:shadow-sm text-amber-800 bg-amber-50 border border-amber-200 hover:bg-amber-100">
+                                                        Resend Setup Link
+                                                    </button>
+                                                </form>
+                                                @if($client->magic_login_token)
+                                                    <button type="button" onclick="copySetupLink('{{ route('portal.magicLogin', $client->magic_login_token) }}', this)"
+                                                            class="action-btn inline-flex items-center gap-1 px-2.5 py-1.5 text-[12px] font-semibold rounded-lg transition-all hover:shadow-sm text-indigo-700 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100">
+                                                        Copy Link
+                                                    </button>
+                                                @endif
+                                                <a href="{{ route('clients.show', $client->id) }}"
+                                                   class="action-btn inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-semibold rounded-lg transition-all hover:shadow-sm"
+                                                   style="color:#059669;background:#ecfdf5;border:1px solid #d1fae5;">
+                                                    View
+                                                </a>
+                                            @elseif($client->status === 'pending_verification')
+                                                <!-- Stage 2: Verify Valid ID, Approve & Assign Technician -->
+                                                <button type="button" onclick="openAssignModal({{ $client->id }}, '{{ addslashes($client->name) }}', '{{ addslashes($client->email) }}', {{ $client->id }}, '{{ $client->id_photo ? asset('storage/' . $client->id_photo) : '' }}')"
+                                                        class="action-btn inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[12px] font-semibold rounded-lg transition-all hover:shadow-sm text-white bg-indigo-600 hover:bg-indigo-700">
                                                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/>
                                                     </svg>
-                                                    Assign
+                                                    Verify ID &amp; Assign
                                                 </button>
+                                                <a href="{{ route('clients.show', $client->id) }}"
+                                                   class="action-btn inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-semibold rounded-lg transition-all hover:shadow-sm"
+                                                   style="color:#059669;background:#ecfdf5;border:1px solid #d1fae5;">
+                                                    View
+                                                </a>
+                                                <form method="POST" action="{{ route('clients.reject', $client->id) }}" class="inline">
+                                                    @csrf
+                                                    <button type="submit" class="action-btn inline-flex items-center gap-1 px-3 py-1.5 text-[12px] font-semibold rounded-lg transition-all hover:shadow-sm text-red-700 bg-red-50 border border-red-200 hover:bg-red-100">
+                                                        Reject
+                                                    </button>
+                                                </form>
                                             @else
                                                 <!-- Regular buttons for non-pending clients -->
                                                 <a href="{{ route('clients.show', $client->id) }}"
@@ -566,7 +617,7 @@
                                     </div>
                                 </div>
                                 <span class="px-2.5 py-1 rounded-full text-[10px] font-semibold status-{{ $client->status }}">
-                                    {{ ucfirst($client->status) }}
+                                    {{ $client->status_label }}
                                 </span>
                             </div>
                             <div class="grid grid-cols-2 gap-2 text-xs mb-3">
@@ -575,7 +626,20 @@
                                 <div><p class="text-gray-400">Location</p><p class="text-gray-700 font-medium">{{ $client->barangay }}</p></div>
                                 <div><p class="text-gray-400">Due Date</p><p class="text-gray-700 font-medium">{{ $client->due_date_time->format('M d, Y') }}</p></div>
                             </div>
-                            <div class="flex items-center gap-2 pt-3 border-t border-gray-50">
+                            <div class="flex items-center gap-2 pt-3 border-t border-gray-50 flex-wrap">
+                                @if($client->status === 'pending_approval')
+                                    <form method="POST" action="{{ route('clients.approve', $client->id) }}" class="flex-1">
+                                        @csrf
+                                        <button type="submit" class="w-full px-3 py-1.5 text-[11px] font-semibold rounded-lg text-white bg-green-600">Approve Plan</button>
+                                    </form>
+                                @elseif($client->status === 'pending_setup')
+                                    <form method="POST" action="{{ route('clients.resendSetup', $client->id) }}" class="flex-1">
+                                        @csrf
+                                        <button type="submit" class="w-full px-3 py-1.5 text-[11px] font-semibold rounded-lg text-amber-800 bg-amber-50 border border-amber-200">Resend Setup</button>
+                                    </form>
+                                @elseif($client->status === 'pending_verification')
+                                    <button type="button" onclick="openAssignModal({{ $client->id }}, '{{ addslashes($client->name) }}', '{{ addslashes($client->email) }}', {{ $client->id }}, '{{ $client->id_photo ? asset('storage/' . $client->id_photo) : '' }}')" class="flex-1 px-3 py-1.5 text-[11px] font-semibold rounded-lg text-white bg-indigo-600">Verify &amp; Assign</button>
+                                @endif
                                 <a href="{{ route('clients.show', $client->id) }}" class="flex-1 inline-flex items-center justify-center gap-1 px-3 py-1.5 text-[11px] font-semibold rounded-lg" style="color:#059669;background:#ecfdf5;">View</a>
                                 <a href="{{ route('clients.edit', $client->id) }}" class="flex-1 inline-flex items-center justify-center gap-1 px-3 py-1.5 text-[11px] font-semibold rounded-lg" style="color:#b91c1c;background:#fee2e2;">Edit</a>
                                 <button onclick="confirmDelete({{ $client->id }}, '{{ addslashes($client->name) }}')" class="flex-1 inline-flex items-center justify-center gap-1 px-3 py-1.5 text-[11px] font-semibold rounded-lg" style="color:#374151;background:#f3f4f6;">Delete</button>
@@ -674,6 +738,13 @@
         <form id="assign-form" method="POST">
             @csrf
             <div class="space-y-4">
+                <div id="modal-id-photo-box" style="display:none;" class="p-3 rounded-xl border border-sky-200 bg-sky-50">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-xs font-bold text-sky-900 uppercase tracking-wider">Submitted Valid ID</span>
+                        <a id="modal-id-photo-link" href="#" target="_blank" class="text-xs font-semibold text-sky-700 hover:underline">Open Full Size ↗</a>
+                    </div>
+                    <img id="modal-id-photo-img" src="" alt="Client Valid ID" class="w-full max-h-48 object-contain rounded-lg bg-white border border-sky-100">
+                </div>
                 <div>
                     <label class="block text-sm font-semibold text-gray-700 mb-1">Send Approval Email To</label>
                     <div class="relative">
@@ -811,8 +882,24 @@
                 <svg class="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
             </button>
         </div>
-        <div class="p-4 flex-1 overflow-hidden">
+        <div id="map-route-bar" style="display:none;" class="px-5 py-3 bg-blue-50 border-b border-blue-100 flex items-center justify-between gap-3 flex-wrap text-xs">
+            <div class="flex items-center gap-3 flex-wrap">
+                <span class="font-bold text-blue-900" id="map-route-target">Route to Client</span>
+                <span class="px-2.5 py-1 rounded-full bg-white border border-blue-200 font-bold text-blue-700" id="map-route-dist">—</span>
+                <span class="px-2.5 py-1 rounded-full bg-white border border-blue-200 font-bold text-emerald-700" id="map-route-eta">—</span>
+                <span class="text-blue-700" id="map-route-status">Detecting your GPS location...</span>
+            </div>
+            <div class="flex items-center gap-2">
+                <button type="button" onclick="toggleMapDirections()" class="px-3 py-1 rounded-lg bg-white border border-blue-200 text-blue-700 font-semibold hover:bg-blue-100">Steps</button>
+                <button type="button" onclick="clearSystemRoute()" class="px-3 py-1 rounded-lg bg-white border border-gray-200 text-gray-600 font-semibold hover:bg-gray-100">Clear Route</button>
+            </div>
+        </div>
+        <div class="p-4 flex-1 overflow-y-auto space-y-3">
             <div id="map-modal-container"></div>
+            <div id="map-directions-panel" style="display:none;" class="bg-slate-50 border border-slate-200 rounded-xl p-3 max-h-40 overflow-y-auto">
+                <p class="text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">Turn-by-Turn Directions</p>
+                <ol id="map-directions-list" class="space-y-1.5 text-xs text-slate-700 list-decimal list-inside"></ol>
+            </div>
         </div>
     </div>
 </div>
@@ -851,12 +938,20 @@
         document.getElementById('tab-credentials').className = 'flex-1 px-4 py-2.5 text-xs font-semibold transition-colors ' + (!isApproval ? 'text-indigo-700 bg-indigo-100 border-b-2 border-indigo-500' : 'text-indigo-500 hover:bg-indigo-100');
     }
 
-    function openAssignModal(clientId, clientName, clientEmail, previewClientId) {
+    function openAssignModal(clientId, clientName, clientEmail, previewClientId, idPhotoUrl = '') {
         document.getElementById('modal-client-name').textContent = clientName;
         document.getElementById('modal-client-email').value = clientEmail;
         document.getElementById('inline-preview-to').textContent = clientEmail;
         document.getElementById('preview-email').textContent = clientEmail;
         document.getElementById('assign-form').action = '/clients/' + clientId + '/approve-and-assign';
+        const idBox = document.getElementById('modal-id-photo-box');
+        if (idPhotoUrl) {
+            document.getElementById('modal-id-photo-img').src = idPhotoUrl;
+            document.getElementById('modal-id-photo-link').href = idPhotoUrl;
+            idBox.style.display = 'block';
+        } else {
+            idBox.style.display = 'none';
+        }
         currentEmailPreviewUrl = '/clients/' + previewClientId + '/email-preview';
         currentCredentialsPreviewUrl = '/clients/' + previewClientId + '/credentials-preview';
         // Reset preview state
@@ -911,7 +1006,7 @@
     }
 
     function openFullEmailPreview() {
-        document.getElementById('preview-email').textContent = document.getElementById('modal-client-email').textContent;
+        document.getElementById('preview-email').textContent = document.getElementById('modal-client-email').value;
         const fullFrame = document.getElementById('email-preview-frame');
         fullFrame.src = currentEmailPreviewUrl;
         document.getElementById('email-preview-modal').style.display = 'flex';
@@ -951,11 +1046,14 @@
     s.textContent = '@keyframes fadeIn{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}.animate-fadeIn{animation:fadeIn .3s ease forwards}';
     document.head.appendChild(s);
 
-    // ── Map Modal ──────────────────────────────────────────────────────
+    // ── Map Modal (100% In-System Mapping & Routing) ──────────────────
     let mapInstance = null;
+    let mapRouteLine = null;
+    let mapUserMarker = null;
 
     const statusColors = {
         active: '#059669', pending_approval: '#7c3aed',
+        pending_setup: '#d97706', pending_verification: '#0284c7',
         pending_installation: '#1d4ed8', inactive: '#6b7280',
         suspended: '#d97706', cancelled: '#dc2626'
     };
@@ -971,17 +1069,34 @@
         });
     }
 
+    function escapeHtmlAttr(str) {
+        return String(str ?? '').replace(/&/g, '&amp;').replace(/'/g, '&#39;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function haversineKm(lat1, lon1, lat2, lon2) {
+        const toRad = d => d * Math.PI / 180;
+        const R = 6371;
+        const dLat = toRad(lat2 - lat1), dLon = toRad(lon2 - lon1);
+        const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+        return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
     async function openMapModal(focusClientId, lat, lng, name) {
         document.getElementById('map-modal').style.display = 'flex';
         document.getElementById('map-modal-subtitle').textContent =
             focusClientId ? 'Showing: ' + name : 'All clients with pinned locations';
+        clearSystemRoute();
 
         await new Promise(r => setTimeout(r, 50));
 
         if (mapInstance) { mapInstance.remove(); mapInstance = null; }
 
-        const center = (lat && lng) ? [lat, lng] : [12.8797, 121.7740];
-        const zoom   = (lat && lng) ? 16 : 7;
+        const center = (lat !== undefined && lng !== undefined && lat !== null && lng !== null && !Number.isNaN(Number(lat)) && !Number.isNaN(Number(lng)))
+            ? [Number(lat), Number(lng)]
+            : [12.8797, 121.7740];
+        const zoom   = (lat !== undefined && lng !== undefined && lat !== null && lng !== null && !Number.isNaN(Number(lat)) && !Number.isNaN(Number(lng)))
+            ? 16
+            : 7;
 
         mapInstance = L.map('map-modal-container').setView(center, zoom);
 
@@ -993,38 +1108,154 @@
         const clients = await res.json();
 
         clients.forEach(c => {
-            const marker = L.marker([c.latitude, c.longitude], { icon: makeIcon(c.status) })
+            const cLat = Number(c.latitude);
+            const cLng = Number(c.longitude);
+
+            if (Number.isNaN(cLat) || Number.isNaN(cLng)) return;
+
+            const marker = L.marker([cLat, cLng], { icon: makeIcon(c.status) })
                 .addTo(mapInstance);
 
-            const directionsUrl = `https://www.google.com/maps/dir/?api=1&destination=${c.latitude},${c.longitude}`;
+            const safeName = escapeHtmlAttr(c.name);
+            const safeBarangay = escapeHtmlAttr(c.barangay);
 
             marker.bindPopup(`
-                <div style="min-width:200px;font-family:'DM Sans',sans-serif;">
-                    <p style="font-weight:700;font-size:14px;margin-bottom:4px;">${c.name}</p>
-                    <p style="color:#64748b;font-size:12px;margin-bottom:2px;">📍 ${c.barangay} — NAP: ${c.nap_box}</p>
-                    <p style="color:#64748b;font-size:12px;margin-bottom:2px;">📞 ${c.phone_number}</p>
-                    <p style="color:#64748b;font-size:12px;margin-bottom:8px;">📶 ${c.plan_description}</p>
-                    <a href="${directionsUrl}" target="_blank"
-                       style="display:inline-flex;align-items:center;gap:6px;padding:7px 14px;background:linear-gradient(135deg,#1d4ed8,#2563eb);color:white;border-radius:8px;font-size:12px;font-weight:700;text-decoration:none;">
-                        🧭 Get Directions
-                    </a>
+                <div style="min-width:210px;font-family:'DM Sans',sans-serif;">
+                    <p style="font-weight:700;font-size:14px;margin-bottom:4px;">${safeName}</p>
+                    <p style="color:#64748b;font-size:12px;margin-bottom:2px;">📍 ${safeBarangay} — NAP: ${escapeHtmlAttr(c.nap_box)}</p>
+                    <p style="color:#64748b;font-size:12px;margin-bottom:2px;">📞 ${escapeHtmlAttr(c.phone_number)}</p>
+                    <p style="color:#64748b;font-size:12px;margin-bottom:10px;">📶 ${escapeHtmlAttr(c.plan_description)}</p>
+                    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                        <button type="button" onclick="navigateInSystem(${cLat}, ${cLng}, '${safeName}', '${safeBarangay}')"
+                           style="display:inline-flex;align-items:center;gap:5px;padding:7px 12px;background:linear-gradient(135deg,#1d4ed8,#2563eb);color:white;border:none;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;">
+                            🧭 Route in System
+                        </button>
+                        <a href="/clients/${c.id}"
+                           style="display:inline-flex;align-items:center;gap:4px;padding:7px 10px;background:#f1f5f9;color:#0f172a;border-radius:8px;font-size:12px;font-weight:700;text-decoration:none;">
+                            Details
+                        </a>
+                    </div>
                 </div>
             `);
 
             if (focusClientId && c.id == focusClientId) {
+                mapInstance.setView([cLat, cLng], 16, { animate: true });
                 marker.openPopup();
             }
         });
 
         if (!focusClientId && clients.length > 0) {
-            const group = L.featureGroup(clients.map(c => L.marker([c.latitude, c.longitude])));
+            const group = L.featureGroup(clients
+                .filter(c => !Number.isNaN(Number(c.latitude)) && !Number.isNaN(Number(c.longitude)))
+                .map(c => L.marker([Number(c.latitude), Number(c.longitude)]))
+            );
             mapInstance.fitBounds(group.getBounds().pad(0.2));
         }
     }
 
+    function navigateInSystem(cLat, cLng, clientName, barangay) {
+        if (!mapInstance) return;
+        const bar = document.getElementById('map-route-bar');
+        const statusEl = document.getElementById('map-route-status');
+        const distEl = document.getElementById('map-route-dist');
+        const etaEl = document.getElementById('map-route-eta');
+        const listEl = document.getElementById('map-directions-list');
+
+        bar.style.display = 'flex';
+        document.getElementById('map-route-target').textContent = `Route to ${clientName} (${barangay})`;
+        distEl.textContent = '—';
+        etaEl.textContent = '—';
+        statusEl.textContent = 'Detecting your GPS location...';
+        listEl.innerHTML = '';
+
+        if (!navigator.geolocation) {
+            statusEl.textContent = 'GPS not supported by this browser. Centered on client pin.';
+            mapInstance.setView([cLat, cLng], 16);
+            return;
+        }
+
+        navigator.geolocation.getCurrentPosition(async function(pos) {
+            const uLat = pos.coords.latitude;
+            const uLng = pos.coords.longitude;
+
+            if (mapUserMarker) mapInstance.removeLayer(mapUserMarker);
+            mapUserMarker = L.circleMarker([uLat, uLng], {
+                radius: 8, color: '#ffffff', weight: 3, fillColor: '#2563eb', fillOpacity: 1
+            }).addTo(mapInstance).bindPopup('<b>Your Current Location</b>');
+
+            mapInstance.fitBounds([[uLat, uLng], [cLat, cLng]], { padding: [50, 50] });
+
+            try {
+                const url = `https://router.project-osrm.org/route/v1/driving/${uLng},${uLat};${cLng},${cLat}?overview=full&geometries=geojson&steps=true`;
+                const r = await fetch(url);
+                const data = await r.json();
+
+                if (data.routes && data.routes[0]) {
+                    const route = data.routes[0];
+                    const km = (route.distance / 1000).toFixed(2);
+                    const mins = Math.max(1, Math.ceil(route.duration / 60));
+                    distEl.textContent = `${km} km`;
+                    etaEl.textContent = mins < 60 ? `~${mins} min` : `~${(mins / 60).toFixed(1)} hr`;
+                    statusEl.textContent = 'Route loaded in system';
+
+                    if (mapRouteLine) mapInstance.removeLayer(mapRouteLine);
+                    const coords = route.geometry.coordinates.map(pt => [pt[1], pt[0]]);
+                    mapRouteLine = L.polyline(coords, { color: '#2563eb', weight: 5, opacity: 0.8 }).addTo(mapInstance);
+
+                    const steps = route.legs?.[0]?.steps || [];
+                    if (steps.length > 0) {
+                        listEl.innerHTML = steps.map(s => {
+                            const action = s.maneuver?.type ? s.maneuver.type.replace('_', ' ') : 'Continue';
+                            const mod = s.maneuver?.modifier ? ' ' + s.maneuver.modifier : '';
+                            const road = s.name ? ` onto <b>${escapeHtmlAttr(s.name)}</b>` : '';
+                            const stepDist = s.distance >= 1000 ? `${(s.distance / 1000).toFixed(1)} km` : `${Math.round(s.distance)} m`;
+                            return `<li>${escapeHtmlAttr(action + mod)}${road} <span class="text-slate-400">(${stepDist})</span></li>`;
+                        }).join('');
+                        document.getElementById('map-directions-panel').style.display = 'block';
+                    }
+                    return;
+                }
+            } catch (e) {}
+
+            // Fallback straight-line route inside system
+            const straightKm = haversineKm(uLat, uLng, cLat, cLng).toFixed(2);
+            distEl.textContent = `${straightKm} km (direct)`;
+            etaEl.textContent = 'Direct path';
+            statusEl.textContent = 'Showing direct path inside system';
+            if (mapRouteLine) mapInstance.removeLayer(mapRouteLine);
+            mapRouteLine = L.polyline([[uLat, uLng], [cLat, cLng]], { color: '#2563eb', weight: 4, dashArray: '8, 8' }).addTo(mapInstance);
+        }, function() {
+            statusEl.textContent = 'Location permission denied. Centered on client pin.';
+            mapInstance.setView([cLat, cLng], 16);
+        }, { enableHighAccuracy: true, timeout: 10000 });
+    }
+
+    function toggleMapDirections() {
+        const panel = document.getElementById('map-directions-panel');
+        panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
+    }
+
+    function clearSystemRoute() {
+        document.getElementById('map-route-bar').style.display = 'none';
+        document.getElementById('map-directions-panel').style.display = 'none';
+        if (mapInstance && mapRouteLine) { mapInstance.removeLayer(mapRouteLine); mapRouteLine = null; }
+        if (mapInstance && mapUserMarker) { mapInstance.removeLayer(mapUserMarker); mapUserMarker = null; }
+    }
+
     function closeMapModal() {
+        clearSystemRoute();
         document.getElementById('map-modal').style.display = 'none';
         if (mapInstance) { mapInstance.remove(); mapInstance = null; }
+    }
+
+    function copySetupLink(url, btn) {
+        navigator.clipboard?.writeText(url).then(() => {
+            const orig = btn.textContent;
+            btn.textContent = 'Copied!';
+            setTimeout(() => { btn.textContent = orig; }, 2000);
+        }).catch(() => {
+            prompt('Copy this setup link:', url);
+        });
     }
 
     document.getElementById('map-modal').addEventListener('click', function(e) {

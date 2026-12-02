@@ -112,6 +112,8 @@
             height: 70px;
             display: flex; align-items: center; justify-content: space-between;
             flex-shrink: 0;
+            position: relative;
+            z-index: 40;
         }
         .topbar-date {
             background: #fff0ed;
@@ -344,7 +346,7 @@
 <header class="topbar">
         <div><h1 class="font-display font-black text-2xl tracking-tight text-gray-900">Technician Hub</h1><p class="text-red-600 text-xs font-bold mt-0.5">⚡ Welcome back, <span class="bg-red-50 px-1.5 rounded">{{ explode(' ', $techName)[0] }}</span></p></div>
         <div class="flex items-center gap-4">
-            <button class="w-10 h-10 rounded-2xl bg-white border border-red-200 flex items-center justify-center relative hover:bg-red-50 transition"><svg class="w-5 h-5 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg><span class="absolute top-1.5 right-1.5 w-2 h-2 bg-red-600 rounded-full"></span></button>
+            @include('technician.partials.notification-bell')
             <div class="topbar-date" id="live-date"></div>
             <div class="avatar">{{ $initials }}</div>
         </div>
@@ -358,7 +360,7 @@
                 <h2 class="font-display font-bold text-white text-2xl">Field jobs ready</h2>
                 <p class="text-red-100 text-sm max-w-md">You have <strong class="text-white text-lg" id="bannerPending">3</strong> pending appointments — high priority fiber installs.</p>
             </div>
-            <div class="absolute right-6 bottom-5 flex gap-3 z-10"><button class="bg-white/20 backdrop-blur px-4 py-2 rounded-xl text-white font-semibold text-xs border border-white/30">VIEW ROUTE</button></div>
+            <div class="absolute right-6 bottom-5 flex gap-3 z-10"><button type="button" onclick="openDashRouteModal()" class="bg-white/20 hover:bg-white/30 backdrop-blur px-4 py-2 rounded-xl text-white font-semibold text-xs border border-white/30 cursor-pointer transition">VIEW ROUTE</button></div>
         </div>
 
         <!-- Stats row refined -->
@@ -368,6 +370,53 @@
             <div class="stat-card green"><div class="stat-badge absolute top-4 right-5 bg-emerald-50 text-emerald-700 text-[10px] font-bold">DONE</div><div class="stat-icon"><svg class="w-6 h-6 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg></div><div class="stat-value" id="completedJobs">0</div><div class="stat-label">Completed Today</div></div>
             <div class="stat-card gray"><div class="stat-badge absolute top-4 right-5 bg-slate-100 text-slate-700 text-[10px] font-bold">ALL TIME</div><div class="stat-icon"><svg class="w-6 h-6 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg></div><div class="stat-value" id="totalJobs">0</div><div class="stat-label">Total Jobs</div></div>
         </div>
+
+        <!-- Unread Notifications Alert Card -->
+        @php $unreadAlerts = ($notifications ?? collect())->where('is_read', false); @endphp
+        @if($unreadAlerts->isNotEmpty())
+        <div class="section-card mb-8" id="dashboard-unread-notifications">
+            <div class="section-header flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <h3 class="font-display font-bold text-lg text-gray-900">🔔 Unread Notifications ({{ $unreadNotificationsCount }})</h3>
+                    <p class="text-xs text-gray-500">New job assignments, disconnections, and tickets waiting for you</p>
+                </div>
+                <form method="POST" action="{{ route('technician.notifications.readAll') }}">
+                    @csrf
+                    <button type="submit" class="px-3.5 py-1.5 rounded-xl text-xs font-bold text-red-700 bg-red-50 border border-red-200 hover:bg-red-100 transition">
+                        Mark all read
+                    </button>
+                </form>
+            </div>
+            <div class="divide-y divide-red-50">
+                @foreach($unreadAlerts->take(5) as $alert)
+                    @php
+                        $ticketId = $alert->data['ticket_id'] ?? null;
+                        $alertUrl = ($alert->type === \App\Models\TechnicianNotification::TYPE_TICKET_ASSIGNED && $ticketId)
+                            ? route('technician.tickets.show', $ticketId)
+                            : route('technician.tasks');
+                    @endphp
+                    <div class="px-6 py-4 flex flex-wrap items-center justify-between gap-3 bg-red-50/30">
+                        <div class="min-w-0 flex-1">
+                            <p class="text-sm font-bold text-gray-900">{{ $alert->title }}</p>
+                            <p class="text-xs text-gray-600 mt-0.5">{{ $alert->message }}</p>
+                            <span class="text-[11px] text-gray-400 mt-1 inline-block">{{ $alert->created_at->diffForHumans() }}</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <a href="{{ $alertUrl }}" class="px-3 py-1.5 rounded-xl text-xs font-bold text-white bg-red-600 hover:bg-red-700 transition">
+                                {{ $alert->type === \App\Models\TechnicianNotification::TYPE_TICKET_ASSIGNED ? 'Open Ticket →' : 'Open Task →' }}
+                            </a>
+                            <form method="POST" action="{{ route('technician.notifications.read', $alert->id) }}">
+                                @csrf
+                                <button type="submit" class="px-3 py-1.5 rounded-xl text-xs font-semibold text-gray-600 bg-white border border-gray-200 hover:bg-gray-50 transition">
+                                    Mark read
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                @endforeach
+            </div>
+        </div>
+        @endif
 
         <!-- Quick Tools + Progress combo -->
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
@@ -389,35 +438,51 @@
         <!-- tasks table refined -->
         <div class="section-card">
             <div class="section-header flex flex-wrap justify-between gap-3"><div><h2 class="font-display font-bold text-xl text-gray-800">📋 Priority Routes</h2><p class="text-gray-400 text-xs">Assigned service tickets</p></div><div class="flex gap-2"><input type="text" placeholder="Search client..." class="border border-red-100 rounded-full py-2 px-4 text-sm w-44 focus:border-red-300 outline-none"><select class="filter-select"><option>All Status</option><option>Pending</option><option>In Progress</option><option>Completed</option></select></div></div>
-<tbody>
+            <div class="overflow-x-auto">
+            <table class="data-table w-full">
+                <thead>
+                    <tr>
+                        <th class="text-left">Client</th>
+                        <th class="text-left">Type</th>
+                        <th class="text-left">Location</th>
+                        <th class="text-left">Status</th>
+                        <th class="text-left">Schedule</th>
+                        <th class="text-right">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
                 @forelse($tasks as $task)
+                @php
+                    $badgeClass = match($task->job_type) {
+                        'disconnection', 'repair' => 'job-repair',
+                        'upgrade', 'reconnection' => 'job-upgrade',
+                        default => 'job-install',
+                    };
+                @endphp
                 <tr>
-                    <td>
+                    <td class="px-6 py-4">
                         <div class="flex gap-3">
                             <div class="client-avatar">{{ substr($task->client->name, 0, 2) }}</div>
-                            <div><p class="font-black text-gray-800">{{ $task->client->name }}</p><p class="text-xs text-gray-400">PPPoE: {{ $task->client->username ?? 'N/A' }}</p></div>
+                            <div>
+                                <p class="font-black text-gray-800">{{ $task->client->name }}</p>
+                                <p class="text-xs text-gray-400">PPPoE: {{ $task->client->pppoe_name ?? 'N/A' }}</p>
+                                @if($task->notes)
+                                    <p class="text-xs text-gray-600 mt-0.5">{{ \Illuminate\Support\Str::limit($task->notes, 70) }}</p>
+                                @endif
+                            </div>
                         </div>
                     </td>
-                    <td><span class="job-badge job-install">{{ $task->job_type_label }}</span></td>
-                    <td><span class="flex gap-1 items-center text-gray-600 text-sm">📍 {{ $task->client->address ?? 'N/A' }}</span></td>
-                    <td>
+                    <td class="px-6 py-4"><span class="job-badge {{ $badgeClass }}">{{ $task->job_type_label }}</span></td>
+                    <td class="px-6 py-4"><span class="flex gap-1 items-center text-gray-600 text-sm">📍 {{ $task->client->barangay ?? 'N/A' }}</span></td>
+                    <td class="px-6 py-4">
                         <span class="badge badge-{{ $task->status == 'in_progress' ? 'progress' : ($task->status == 'completed' ? 'done' : 'pending') }}">
-                            <span class="badge-dot"></span>{{ ucfirst($task->status) }}
+                            <span class="badge-dot"></span>{{ ucfirst(str_replace('_', ' ', $task->status)) }}
                         </span>
                     </td>
-                    <td class="text-sm font-semibold">{{ $task->scheduled_date ? $task->scheduled_date->format('M d, Y h:i A') : 'Not scheduled' }}</td>
-                    <td class="text-right">
+                    <td class="px-6 py-4 text-sm font-semibold">{{ $task->scheduled_date ? $task->scheduled_date->format('M d, Y h:i A') : 'Not scheduled' }}</td>
+                    <td class="px-6 py-4 text-right">
                         <div class="flex gap-2 justify-end">
-                            @if($task->status == 'assigned')
-                            <button class="btn-start">Start</button>
-                            @elseif($task->status == 'in_progress')
-                            <button class="btn-start" style="background:#f97316;">Update</button>
-                            @elseif($task->status == 'completed')
-                            <button class="btn-details">Report</button>
-                            @else
-                            <button class="btn-start">Start</button>
-                            @endif
-                            <button class="btn-details">Details</button>
+                            <a href="{{ route('technician.tasks') }}" class="btn-start" style="text-decoration:none;">Open Task</a>
                         </div>
                     </td>
                 </tr>
@@ -425,7 +490,29 @@
                 <tr><td colspan="6" class="text-center py-8 text-gray-500">No pending tasks.</td></tr>
                 @endforelse
             </tbody>
+            </table>
+            </div>
+        </div>
+    </div>
+</div>
 
+<!-- In-System Route Overview Modal -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<div id="dash-route-modal" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.7);backdrop-filter:blur(4px);align-items:center;justify-content:center;">
+    <div style="background:white;border-radius:22px;width:92%;max-width:780px;max-height:90vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,.35);">
+        <div style="padding:16px 20px;border-bottom:1px solid #f1f5f9;display:flex;align-items:center;justify-content:space-between;">
+            <div>
+                <h3 class="font-display font-bold text-gray-900 text-base">📍 Assigned Client Locations Map</h3>
+                <p class="text-xs text-gray-500" id="dash-route-status">In-system map of your assigned tasks</p>
+            </div>
+            <button type="button" onclick="closeDashRouteModal()" class="w-8 h-8 rounded-lg bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-600">✕</button>
+        </div>
+        <div style="padding:16px;">
+            <div id="dash-route-map" style="height:400px;width:100%;border-radius:14px;border:1px solid #e2e8f0;"></div>
+        </div>
+        <div style="padding:0 16px 16px;display:flex;justify-content:flex-end;gap:10px;">
+            <a href="{{ route('technician.tasks') }}" class="px-4 py-2 rounded-xl text-xs font-bold text-white" style="background:linear-gradient(135deg,#dc2626,#b91c1c);text-decoration:none;">Open My Tasks →</a>
         </div>
     </div>
 </div>
@@ -443,6 +530,67 @@
     const totalStat = stats.todayJobs + stats.inProgressJobs + stats.completedJobs;
     const pct = totalStat > 0 ? Math.round((stats.completedJobs / totalStat) * 100) : 0;
     setTimeout(() => { document.getElementById('progressBar').style.width = pct + '%'; document.getElementById('pctDisplay').innerText = pct + '%'; }, 200);
+
+    @php
+        $dashTaskPins = $tasks->filter(fn($t) => $t->client && $t->client->latitude && $t->client->longitude)
+            ->map(fn($t) => [
+                'name' => $t->client->name,
+                'barangay' => $t->client->barangay,
+                'lat' => (float) $t->client->latitude,
+                'lng' => (float) $t->client->longitude,
+                'job_type' => $t->job_type_label,
+            ])->values();
+    @endphp
+    const dashTaskPins = @json($dashTaskPins);
+
+    let dashRouteMap = null, dashRouteLine = null;
+    function openDashRouteModal() {
+        document.getElementById('dash-route-modal').style.display = 'flex';
+        setTimeout(() => {
+            if (dashRouteMap) { dashRouteMap.remove(); dashRouteMap = null; }
+            const center = dashTaskPins.length ? [dashTaskPins[0].lat, dashTaskPins[0].lng] : [12.8797, 121.7740];
+            dashRouteMap = L.map('dash-route-map').setView(center, dashTaskPins.length ? 13 : 7);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap' }).addTo(dashRouteMap);
+
+            dashTaskPins.forEach(p => {
+                const m = L.marker([p.lat, p.lng]).addTo(dashRouteMap);
+                m.bindPopup(`<b>${p.name}</b><br><span style="font-size:12px;color:#64748b;">${p.barangay} · ${p.job_type}</span><br><button type="button" onclick="drawDashRoute(${p.lat},${p.lng})" style="margin-top:6px;padding:5px 10px;background:#2563eb;color:white;border:none;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;">🧭 Route Here</button>`);
+            });
+            if (dashTaskPins.length > 1) {
+                dashRouteMap.fitBounds(L.featureGroup(dashTaskPins.map(p => L.marker([p.lat, p.lng]))).getBounds().pad(0.2));
+            }
+        }, 60);
+    }
+
+    function drawDashRoute(cLat, cLng) {
+        const st = document.getElementById('dash-route-status');
+        st.textContent = 'Locating your GPS...';
+        if (!navigator.geolocation) { st.textContent = 'GPS not supported'; return; }
+        navigator.geolocation.getCurrentPosition(async pos => {
+            const uLat = pos.coords.latitude, uLng = pos.coords.longitude;
+            L.circleMarker([uLat, uLng], { radius: 8, color: '#fff', weight: 3, fillColor: '#2563eb', fillOpacity: 1 }).addTo(dashRouteMap).bindPopup('<b>You</b>');
+            dashRouteMap.fitBounds([[uLat, uLng], [cLat, cLng]], { padding: [40, 40] });
+            try {
+                const res = await fetch(`https://router.project-osrm.org/route/v1/driving/${uLng},${uLat};${cLng},${cLat}?overview=full&geometries=geojson`);
+                const data = await res.json();
+                if (data.routes && data.routes[0]) {
+                    const route = data.routes[0];
+                    if (dashRouteLine) dashRouteMap.removeLayer(dashRouteLine);
+                    dashRouteLine = L.polyline(route.geometry.coordinates.map(pt => [pt[1], pt[0]]), { color: '#2563eb', weight: 5 }).addTo(dashRouteMap);
+                    st.textContent = `In-System Route: ${(route.distance / 1000).toFixed(1)} km · ~${Math.max(1, Math.ceil(route.duration / 60))} min`;
+                    return;
+                }
+            } catch (e) {}
+            if (dashRouteLine) dashRouteMap.removeLayer(dashRouteLine);
+            dashRouteLine = L.polyline([[uLat, uLng], [cLat, cLng]], { color: '#2563eb', weight: 4, dashArray: '8,8' }).addTo(dashRouteMap);
+            st.textContent = 'Direct line route shown inside system.';
+        }, () => { st.textContent = 'Location permission denied'; });
+    }
+
+    function closeDashRouteModal() {
+        document.getElementById('dash-route-modal').style.display = 'none';
+        if (dashRouteMap) { dashRouteMap.remove(); dashRouteMap = null; }
+    }
 </script>
 </body>
 </html>

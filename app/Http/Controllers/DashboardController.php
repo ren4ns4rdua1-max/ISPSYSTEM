@@ -7,6 +7,7 @@ use App\Models\Billing;
 use App\Models\SubscriptionRate;
 use App\Models\AdminNotification;
 use App\Models\InstallationJob;
+use App\Services\BillingNotificationService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
@@ -18,6 +19,8 @@ class DashboardController extends Controller
      */
     public function index()
     {
+        app(BillingNotificationService::class)->runThrottled();
+
         // Total Clients Count
         $totalClients = Client::count();
 

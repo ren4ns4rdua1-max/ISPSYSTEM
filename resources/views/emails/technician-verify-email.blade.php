@@ -39,7 +39,7 @@
             Click the button below to verify your email. This link will expire in <strong>24 hours</strong>.
         </p>
         <div class="btn-wrap">
-            <a href="{{ url('/technicians/verify-email/' . $technician->email_verification_token) }}" class="btn">
+<a href="{{ url('/technicians/verify-email/' . rawurlencode($technician->email_verification_token)) }}" class="btn">
                 Verify My Email
             </a>
         </div>

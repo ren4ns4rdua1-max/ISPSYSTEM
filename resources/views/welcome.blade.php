@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
@@ -1688,16 +1688,16 @@
                     <div class="hero-stat-num"><span class="count" data-target="99">0</span><span>.9%</span></div>
                     <div class="hero-stat-label">{{ $s['welcome_hero_stat_uptime_label'] ?? 'Uptime SLA' }}</div>
                 </div>
-                <div class="hero-stat" data-tip="Up to 100 Mbps fiber speed">
-                    <div class="hero-stat-num"><span class="count" data-target="100">0</span><span>Mbps</span></div>
+                <div class="hero-stat" data-tip="Up to Unlimited speed">
+                    <div class="hero-stat-num"><span class="count" data-target="1">0</span><span>Gbps</span></div>
                     <div class="hero-stat-label">{{ $s['welcome_hero_stat_speed_label'] ?? 'Max Speed' }}</div>
                 </div>
                 <div class="hero-stat" data-tip="Round-the-clock support">
                     <div class="hero-stat-num"><span class="count" data-target="24">0</span><span>/7</span></div>
                     <div class="hero-stat-label">{{ $s['welcome_hero_stat_support_label'] ?? 'Support' }}</div>
                 </div>
-                <div class="hero-stat" data-tip="Plans starting at ₱999/mo">
-                    <div class="hero-stat-num">₱<span class="count" data-target="999">0</span></div>
+                <div class="hero-stat" data-tip="Plans starting at ₱800/mo">
+                    <div class="hero-stat-num">₱<span class="count" data-target="800">0</span></div>
                     <div class="hero-stat-label">{{ $s['welcome_hero_stat_price_label'] ?? 'Starts At' }}</div>
                 </div>
             </div>
@@ -1895,9 +1895,24 @@
 
                 <form id="loginForm" class="modal-form active" method="POST" action="{{ route('login') }}">
                     @csrf
+                    @if(session('status'))
+                        <div style="background:#eff6ff;border:1px solid #bfdbfe;color:#1d4ed8;padding:10px 12px;border-radius:10px;font-size:.82rem;margin-bottom:12px;">
+                            {{ session('status') }}
+                        </div>
+                    @endif
+                    @if(session('error'))
+                        <div style="background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;padding:10px 12px;border-radius:10px;font-size:.82rem;margin-bottom:12px;">
+                            {{ session('error') }}
+                        </div>
+                    @endif
+                    @if($errors->has('email') || $errors->has('password'))
+                        <div style="background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;padding:10px 12px;border-radius:10px;font-size:.82rem;margin-bottom:12px;">
+                            {{ $errors->first('email') ?: $errors->first('password') }}
+                        </div>
+                    @endif
                     <div class="modal-field">
                         <label>Email Address</label>
-                        <input type="email" name="email" required placeholder="you@example.com">
+                        <input type="email" name="email" value="{{ old('email') }}" required placeholder="you@example.com">
                     </div>
                     <div class="modal-field">
                         <label>Password</label>
@@ -2006,13 +2021,14 @@
                         <input type="text" name="notes" placeholder="Any additional information...">
                     </div>
                     <div class="modal-field">
-                        <label>Your Location <span style="font-weight:400;text-transform:none;color:#94a3b8;">(Optional but recommended)</span></label>
+                        <label>Your Location <span style="font-weight:400;text-transform:none;color:#94a3b8;">(Optional)</span></label>
                         <input type="hidden" name="latitude" id="apply-latitude">
                         <input type="hidden" name="longitude" id="apply-longitude">
-                        <button type="button" id="pin-location-btn" onclick="pinMyLocation()"
+                        <button type="button" id="pin-location-btn" onclick="pinMyLocation(true)"
                                 style="width:100%;padding:.75rem 1rem;border-radius:12px;font-weight:600;font-size:.88rem;border:1.5px dashed #bfdbfe;background:#eff6ff;color:#1d4ed8;font-family:'DM Sans',sans-serif;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;transition:all .25s;">
+
                             <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
-                            <span id="pin-location-text">📍 Pin My Location</span>
+                            <span id="pin-location-text">📍 Use My Location (optional)</span>
                         </button>
                         <p id="pin-location-status" style="font-size:.75rem;color:#64748b;margin-top:4px;display:none;"></p>
                     </div>
@@ -2717,10 +2733,31 @@
             forms.forEach((f, i) => f.classList.toggle('active', (i === 0) === (tab === 'login')));
         }
 
+        document.addEventListener('DOMContentLoaded', function () {
+            const params = new URLSearchParams(window.location.search);
+            const hasAuthError = {{ ($errors->has('email') || $errors->has('password') || session('error')) ? 'true' : 'false' }};
+            if (params.get('login') === '1' || hasAuthError) {
+                openModal('login');
+            }
+        });
+
 /* ===================== CLIENT APPLICATION ===================== */
         let selectedPlan = '';
         
         function openApplyModal(plan) {
+            // Don't auto-trigger geolocation to avoid permission-denied errors.
+            // User can click “Use My Location (optional)” when they want.
+            try {
+                // If coordinates already exist, keep UI as-is.
+                const alreadyHasLat = document.getElementById('apply-latitude')?.value;
+                const alreadyHasLng = document.getElementById('apply-longitude')?.value;
+                if (!alreadyHasLat || !alreadyHasLng) {
+                    // no-op
+                }
+            } catch (e) {
+                // no-op
+            }
+
             selectedPlan = plan;
             document.getElementById('applyClientModal').classList.add('active');
             document.body.style.overflow = 'hidden';
@@ -2792,7 +2829,7 @@ function handleSubscribe(plan) {
             submitBtn.disabled = true;
             
             try {
-                const response = await fetch('{{ route("clients.storeGuest") }}', {
+const response = await fetch('{{ route("clients.storeGuest") }}', {
                     method: 'POST',
                     headers: {
                         'X-CSRF-TOKEN': '{{ csrf_token() }}',
@@ -2800,15 +2837,33 @@ function handleSubscribe(plan) {
                     },
                     body: formData
                 });
-                
-                const result = await response.json();
-                
-                if (result.success) {
+
+                let result;
+                if (response.ok) {
+                    result = await response.json().catch(() => null);
+                } else {
+                    // Server might return HTML/500 page instead of JSON.
+                    const text = await response.text().catch(() => '');
+                    let msg = 'Error submitting application';
+
+                    try {
+                        const maybeJson = JSON.parse(text);
+                        if (maybeJson && maybeJson.message) msg = maybeJson.message;
+                    } catch (e) {
+                        // not JSON
+                        if (text) msg = msg + ': ' + text.substring(0, 500);
+                    }
+
+                    showToast(msg, '#ef4444');
+                    return;
+                }
+
+                if (result && result.success) {
                     closeApplyModal();
                     form.reset();
-                    showToast('Application submitted! Please check your email to verify your address.', '#22c55e');
+                    showToast(result.message || 'Application submitted! Waiting for admin approval.', '#22c55e');
                 } else {
-                    showToast(result.message || 'Error submitting application', '#ef4444');
+                    showToast(result?.message || 'Error submitting application', '#ef4444');
                 }
             } catch (error) {
                 showToast('Error submitting application. Please try again.', '#ef4444');
@@ -2898,41 +2953,98 @@ function handleSubscribe(plan) {
         }
 
         /* ===================== PIN LOCATION ===================== */
-        function pinMyLocation() {
-            const btn  = document.getElementById('pin-location-btn');
+function pinMyLocation(auto = false) {
+            const btn = document.getElementById('pin-location-btn');
             const text = document.getElementById('pin-location-text');
             const status = document.getElementById('pin-location-status');
 
-            if (!navigator.geolocation) {
-                status.textContent = 'Geolocation is not supported by your browser.';
-                status.style.display = 'block'; status.style.color = '#ef4444';
+            // If user has blocked geolocation, show a clear message.
+            // PermissionDeniedError is expected when browser/site location is not allowed.
+            const showPermissionHint = () => {
+                if (status) {
+                    status.textContent = 'Location permission is blocked. Allow location access in your browser to pin your exact address (optional).';
+                    status.style.color = '#ef4444';
+                    status.style.marginTop = '4px';
+                    status.style.display = 'block';
+                }
+                if (text) text.textContent = '📍 Use My Location (optional)';
+            };
+            const latEl = document.getElementById('apply-latitude');
+            const lngEl = document.getElementById('apply-longitude');
+
+            if (!btn || !text || !status || !latEl || !lngEl) {
+                console.warn('pinMyLocation: missing required DOM elements');
                 return;
             }
 
-            text.textContent = 'Detecting location...';
-            btn.style.opacity = '.7';
+            // Prevent double-click spam.
+            btn.disabled = true;
+            btn.style.opacity = '0.7';
+
+            text.textContent = auto ? 'Detecting location…' : 'Detecting location...';
+            status.textContent = '';
+            status.style.display = 'block';
+            status.style.color = '#64748b';
+            status.style.marginTop = '0px';
+
+            if (!navigator.geolocation) {
+                status.textContent = 'Geolocation is not supported by your browser.';
+                status.style.color = '#ef4444';
+                btn.disabled = false;
+                btn.style.opacity = '1';
+                return;
+            }
 
             navigator.geolocation.getCurrentPosition(
                 pos => {
-                    document.getElementById('apply-latitude').value  = pos.coords.latitude.toFixed(7);
-                    document.getElementById('apply-longitude').value = pos.coords.longitude.toFixed(7);
-                    text.textContent = '\u2713 Location pinned!';
+                    // Lat/Lng pinned exactly from browser coordinates
+
+                    const lat = Number(pos.coords.latitude);
+                    const lng = Number(pos.coords.longitude);
+
+                    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+                        status.textContent = 'Could not read valid coordinates. You can continue without it (optional).';
+                        status.style.color = '#64748b';
+                        btn.disabled = false;
+                        btn.style.opacity = '1';
+                        return;
+                    }
+
+                    latEl.value = lat.toFixed(7);
+                    lngEl.value = lng.toFixed(7);
+
+                    btn.disabled = true;
                     btn.style.background = '#f0fdf4';
                     btn.style.borderColor = '#86efac';
                     btn.style.color = '#15803d';
                     btn.style.opacity = '1';
-                    status.textContent = `Lat: ${pos.coords.latitude.toFixed(5)}, Lng: ${pos.coords.longitude.toFixed(5)}`;
-                    status.style.display = 'block'; status.style.color = '#15803d';
+
+                    text.textContent = '✓ Location pinned!';
+                    status.textContent = `Lat: ${lat.toFixed(5)}, Lng: ${lng.toFixed(5)}`;
+                    status.style.color = '#15803d';
+                    status.style.marginTop = '6px';
                 },
                 err => {
-                    text.textContent = '\ud83d\udccd Pin My Location';
+                    const reason = err && err.code === 1 ? 'permission denied' : 'could not determine position';
+
+                    btn.disabled = false;
                     btn.style.opacity = '1';
-                    status.textContent = 'Could not get location. Please allow location access.';
-                    status.style.display = 'block'; status.style.color = '#ef4444';
+                    btn.style.background = '#eff6ff';
+                    btn.style.borderColor = '#bfdbfe';
+                    btn.style.color = '#1d4ed8';
+
+                    text.textContent = '📍 Pin My Location';
+                    status.textContent = `Could not get location (${reason}). You can continue without it (optional).`;
+                    status.style.display = 'block';
+                    status.style.color = '#64748b';
+                    status.style.marginTop = '4px';
                 },
                 { enableHighAccuracy: true, timeout: 10000 }
             );
         }
+
+        // Ensure onclick="pinMyLocation(...)" works reliably.
+        window.pinMyLocation = pinMyLocation;
 
         /* ===================== CONTACT ===================== */
         function handleContact(e) {

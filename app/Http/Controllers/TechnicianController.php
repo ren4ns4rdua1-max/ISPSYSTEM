@@ -3,9 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\Technician;
+use App\Models\TechnicianNotification;
 use App\Models\InstallationJob;
 use App\Models\Client;
-use App\Mail\TechnicianVerifyEmailMail;
 use App\Mail\TechnicianJobAssignedMail;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -23,7 +23,7 @@ class TechnicianController extends Controller
      */
     public function verifyEmail(string $token)
     {
-        $technician = Technician::where('email_verification_token', $token)->first();
+$technician = Technician::where('email_verification_token', rawurldecode($token))->first();
 
         if (!$technician) {
             return view('technicians.verify-email-result', [
@@ -126,30 +126,24 @@ class TechnicianController extends Controller
 
         // Create user account first
         $user = User::create([
-            'name'     => $validated['name'],
-            'email'    => $validated['email'],
-            'password' => Hash::make($tempPassword),
-            'role'     => 'technician',
+            'name'              => $validated['name'],
+            'email'             => $validated['email'],
+            'password'          => Hash::make($tempPassword),
+            'role'              => 'technician',
+            'email_verified_at' => now(),
         ]);
 
-        // Generate email verification token
-        $verificationToken = Str::random(64);
-
+        // Do not require technician email verification.
+        // Keep fields in DB, but mark as verified immediately.
         $technician = Technician::create(array_merge($validated, [
-            'user_id'                   => $user->id,
-            'photo'                     => $photo,
-            'email_verification_token'  => $verificationToken,
-            'email_verified_at'         => null,
+            'user_id'                  => $user->id,
+            'photo'                    => $photo,
+            'email_verification_token' => null,
+            'email_verified_at'        => now(),
         ]));
 
-        // Send verification email
-        try {
-            Mail::to($technician->email)->send(new TechnicianVerifyEmailMail($technician));
-        } catch (\Exception $e) {
-            \Log::error('Failed to send technician verification email: ' . $e->getMessage());
-        }
+        return redirect()->route('technicians.index')->with('success', "Technician '{$validated['name']}' created. Temp password: {$tempPassword}.");
 
-        return redirect()->route('technicians.index')->with('success', "Technician '{$validated['name']}' created. Temp password: {$tempPassword}. A verification email has been sent to {$validated['email']}.");
     }
 
     /**
@@ -294,15 +288,18 @@ class TechnicianController extends Controller
             'technician_id'       => $validated['technician_id'],
         ]);
 
-        // Notify technician by email if assigned and verified
+        // Notify technician in-app + by email if assigned
         if ($validated['technician_id']) {
             $technician = Technician::find($validated['technician_id']);
-            if ($technician && $technician->isEmailVerified()) {
-                try {
-                    $job->load('client');
-                    Mail::to($technician->email)->send(new TechnicianJobAssignedMail($technician, $job));
-                } catch (\Exception $e) {
-                    \Log::error('Failed to send job assignment email to technician: ' . $e->getMessage());
+            if ($technician) {
+                $job->load('client');
+                TechnicianNotification::notifyJobAssigned($technician, $job);
+                if ($technician->isEmailVerified()) {
+                    try {
+                        Mail::to($technician->email)->send(new TechnicianJobAssignedMail($technician, $job));
+                    } catch (\Exception $e) {
+                        \Log::error('Failed to send job assignment email to technician: ' . $e->getMessage());
+                    }
                 }
             }
         }
@@ -333,14 +330,17 @@ class TechnicianController extends Controller
             'installation_status' => 'scheduled',
         ]);
 
-        // Notify technician by email if verified
+        // Notify technician in-app + by email
         $technician = Technician::find($validated['technician_id']);
-        if ($technician && $technician->isEmailVerified()) {
-            try {
-                $job->load('client');
-                Mail::to($technician->email)->send(new TechnicianJobAssignedMail($technician, $job));
-            } catch (\Exception $e) {
-                \Log::error('Failed to send job assignment email to technician: ' . $e->getMessage());
+        if ($technician) {
+            $job->load('client');
+            TechnicianNotification::notifyJobAssigned($technician, $job);
+            if ($technician->isEmailVerified()) {
+                try {
+                    Mail::to($technician->email)->send(new TechnicianJobAssignedMail($technician, $job));
+                } catch (\Exception $e) {
+                    \Log::error('Failed to send job assignment email to technician: ' . $e->getMessage());
+                }
             }
         }
 
@@ -392,25 +392,42 @@ class TechnicianController extends Controller
         // Refresh to get updated photo value
         $job->refresh();
 
-        // Update client - activate after job completion
-        $job->client->update([
-            'installation_status' => 'completed',
-            'installation_date' => now(),
-            'status' => 'active',
-        ]);
+        if ($job->job_type === 'disconnection') {
+            $job->client->update([
+                'installation_status' => 'completed',
+                'status' => 'inactive',
+            ]);
+            $job->client->refresh();
 
-        // Create initial billing now that installation is complete
-        if (!$job->client->billings()->exists()) {
-            app(ClientController::class)->createBillingForClient($job->client);
-        }
+            if ($job->client->email) {
+                try {
+                    Mail::to(trim((string) $job->client->email))->send(new \App\Mail\ClientDisconnectedMail($job->client, $job));
+                    \Log::info('Disconnection completion email sent to ' . $job->client->email);
+                } catch (\Throwable $e) {
+                    \Log::error('Failed to send disconnection completion email: ' . $e->getMessage());
+                }
+            }
+        } else {
+            // Update client - activate after job completion
+            $job->client->update([
+                'installation_status' => 'completed',
+                'installation_date' => now(),
+                'status' => 'active',
+            ]);
 
-        // Send full account info + portal credentials to client on completion
-        $job->client->refresh();
-        try {
-            \Mail::to($job->client->email)->send(new \App\Mail\ClientJobCompletedMail($job->client, $job));
-            \Log::info('Job completion email sent to ' . $job->client->email);
-        } catch (\Exception $e) {
-            \Log::error('Failed to send job completion email: ' . $e->getMessage());
+            // Create initial billing now that installation is complete
+            if (!$job->client->billings()->exists()) {
+                app(ClientController::class)->createBillingForClient($job->client);
+            }
+
+            // Send full account info + portal credentials to client on completion
+            $job->client->refresh();
+            try {
+                \Mail::to($job->client->email)->send(new \App\Mail\ClientJobCompletedMail($job->client, $job));
+                \Log::info('Job completion email sent to ' . $job->client->email);
+            } catch (\Exception $e) {
+                \Log::error('Failed to send job completion email: ' . $e->getMessage());
+            }
         }
 
         // Make technician available again
@@ -421,7 +438,11 @@ class TechnicianController extends Controller
         // Notify admins about job completion (with fresh job data including photo)
         \App\Models\AdminNotification::notifyJobCompleted($job);
 
-        return redirect()->back()->with('success', 'Job completed! Client has been activated.');
+        $successMessage = $job->job_type === 'disconnection'
+            ? 'Disconnection job completed! Admin and client have been notified.'
+            : 'Job completed! Client has been activated.';
+
+        return redirect()->back()->with('success', $successMessage);
     }
 
     /**

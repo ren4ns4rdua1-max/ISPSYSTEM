@@ -257,6 +257,16 @@
 
     <!-- PAGE BODY - Notifications List (Scrollable) -->
     <main class="flex-1 main-scroll p-6 space-y-5">
+        @if(session('success'))
+        <div class="flex items-center gap-3 px-5 py-4 rounded-xl border bg-emerald-50 border-emerald-200">
+            <p class="text-emerald-800 text-sm font-semibold">{{ session('success') }}</p>
+        </div>
+        @endif
+        @if(session('error'))
+        <div class="flex items-center gap-3 px-5 py-4 rounded-xl border bg-red-50 border-red-200">
+            <p class="text-red-800 text-sm font-semibold">{{ session('error') }}</p>
+        </div>
+        @endif
         <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
             @forelse($notifications as $notification)
             <div class="notification-item px-6 py-4 border-b border-gray-100 hover:bg-gray-50 transition-all {{ $notification->is_read ? 'opacity-70' : '' }}" data-notification-id="{{ $notification->id }}" data-title="{{ $notification->title }}" data-message="{{ $notification->message }}">
@@ -284,6 +294,32 @@
                         @endif
                         
                         {{-- Show photo proof if uploaded --}}
+
+                        @if($notification->type === 'client_deactivation_needed' && isset($notification->data['billing_id']))
+                        @php
+                            $deactClient = isset($notification->data['client_id']) ? \App\Models\Client::find($notification->data['client_id']) : null;
+                            $deactBillingId = $notification->data['billing_id'];
+                            $deactInv = $notification->data['invoice_number'] ?? ('#' . $deactBillingId);
+                        @endphp
+                        <div class="mt-3 flex items-center gap-2 flex-wrap">
+                            @if($deactClient && $deactClient->status === 'active')
+                                <button type="button"
+                                        onclick="openDeactivateAssignModal({{ $deactBillingId }}, '{{ addslashes($deactClient->name) }}', '{{ addslashes($deactInv) }}')"
+                                        class="inline-flex items-center gap-1.5 text-xs font-bold text-white px-3.5 py-2 rounded-xl shadow-sm hover:shadow-md transition-all"
+                                        style="background:linear-gradient(135deg,#dc2626,#991b1b);">
+                                    Deactivate &amp; Assign Technician
+                                </button>
+                                <a href="{{ route('billings.show', $deactBillingId) }}"
+                                   class="inline-flex items-center gap-1 text-xs font-semibold text-gray-700 bg-gray-100 hover:bg-gray-200 px-3 py-2 rounded-xl">
+                                    View Invoice
+                                </a>
+                            @elseif($deactClient)
+                                <span class="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full">
+                                    ✓ Account {{ $deactClient->status_label }}
+                                </span>
+                            @endif
+                        </div>
+                        @endif
 
                         {{-- Payment approval buttons --}}
                         @if($notification->type === 'payment_received' && isset($notification->data['payment_id']))
@@ -518,5 +554,56 @@ function openRejectFromNotif(paymentId) {
 }
 function closeRejectFromNotif() {
     document.getElementById('notif-reject-modal').style.display = 'none';
+}
+</script>
+
+<!-- Deactivate & Assign Technician Modal -->
+<div id="deactivate-assign-modal" class="fixed inset-0 z-[70] items-center justify-center" style="background:rgba(0,0,0,0.65);backdrop-filter:blur(4px);display:none;">
+    <div class="bg-white rounded-2xl shadow-2xl p-6 mx-4 w-full max-w-md" style="animation:modalPop .25s cubic-bezier(0.2,0.9,0.4,1.1) both;">
+        <div class="flex items-start justify-between mb-4">
+            <div>
+                <h3 class="font-display font-bold text-gray-900 text-lg">Deactivate &amp; Assign Technician</h3>
+                <p class="text-gray-500 text-xs mt-1">Client: <strong id="deact-client-name" class="text-gray-800"></strong> · Invoice: <strong id="deact-invoice-num" class="text-red-600"></strong></p>
+            </div>
+            <button type="button" onclick="closeDeactivateAssignModal()" class="text-gray-400 hover:text-gray-600">✕</button>
+        </div>
+        <form id="deactivate-assign-form" method="POST" class="space-y-4">
+            @csrf
+            <div>
+                <label class="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-1">Assign Technician to Disconnect</label>
+                <select name="technician_id" required class="w-full text-sm bg-gray-50 rounded-xl px-3 py-2.5 border border-gray-200 focus:outline-none focus:ring-2 focus:ring-red-300">
+                    <option value="">-- Select Technician --</option>
+                    @foreach($technicians ?? [] as $tech)
+                        <option value="{{ $tech->id }}">{{ $tech->name }} ({{ ucfirst($tech->status) }})</option>
+                    @endforeach
+                </select>
+            </div>
+            <div>
+                <label class="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-1">Disconnection Schedule</label>
+                <input type="datetime-local" name="scheduled_date" id="deact-scheduled-date" class="w-full text-sm bg-gray-50 rounded-xl px-3 py-2.5 border border-gray-200 focus:outline-none focus:ring-2 focus:ring-red-300">
+            </div>
+            <div>
+                <label class="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-1">Notes (Optional)</label>
+                <textarea name="notes" rows="2" placeholder="Disconnection instructions for technician..." class="w-full text-sm bg-gray-50 rounded-xl px-3 py-2.5 border border-gray-200 focus:outline-none focus:ring-2 focus:ring-red-300"></textarea>
+            </div>
+            <div class="flex gap-3 pt-2">
+                <button type="button" onclick="closeDeactivateAssignModal()" class="flex-1 px-4 py-2.5 text-sm font-semibold text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-xl">Cancel</button>
+                <button type="submit" class="flex-1 px-4 py-2.5 text-sm font-bold text-white rounded-xl" style="background:linear-gradient(135deg,#dc2626,#991b1b);">Deactivate &amp; Notify</button>
+            </div>
+        </form>
+    </div>
+</div>
+<script>
+function openDeactivateAssignModal(billingId, clientName, invoiceNum) {
+    document.getElementById('deact-client-name').textContent = clientName;
+    document.getElementById('deact-invoice-num').textContent = invoiceNum;
+    document.getElementById('deactivate-assign-form').action = '/billings/' + billingId + '/deactivate-and-assign';
+    const now = new Date();
+    now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+    document.getElementById('deact-scheduled-date').value = now.toISOString().slice(0, 16);
+    document.getElementById('deactivate-assign-modal').style.display = 'flex';
+}
+function closeDeactivateAssignModal() {
+    document.getElementById('deactivate-assign-modal').style.display = 'none';
 }
 </script>

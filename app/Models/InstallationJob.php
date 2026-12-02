@@ -91,6 +91,7 @@ protected $fillable = [
             'reconnection' => 'Reconnection',
             'upgrade' => 'Upgrade',
             'transfer' => 'Transfer',
+            'disconnection' => 'Disconnection',
             default => 'Unknown',
         };
     }

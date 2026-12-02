@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\AdminNotification;
+use App\Models\Technician;
+use App\Services\BillingNotificationService;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\View\View;
@@ -14,6 +16,8 @@ class AdminNotificationController extends Controller
      */
     public function index(Request $request): View
     {
+        app(BillingNotificationService::class)->runThrottled();
+
         $userId = auth()->id();
         
         $notifications = AdminNotification::where('user_id', $userId)
@@ -24,8 +28,9 @@ class AdminNotificationController extends Controller
             ->paginate(15);
 
         $unreadCount = AdminNotification::unreadCount($userId);
+        $technicians = Technician::whereIn('status', ['available', 'busy'])->orderBy('name')->get();
 
-        return view('notifications.index', compact('notifications', 'unreadCount'));
+        return view('notifications.index', compact('notifications', 'unreadCount', 'technicians'));
     }
 
     /**

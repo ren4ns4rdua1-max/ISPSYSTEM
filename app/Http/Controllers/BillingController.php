@@ -4,13 +4,23 @@ namespace App\Http\Controllers;
 
 use App\Models\Billing;
 use App\Models\Client;
+use App\Models\InstallationJob;
+use App\Models\Setting;
 use App\Models\SubscriptionRate;
 use App\Models\Payment;
+use App\Models\Technician;
+use App\Models\TechnicianNotification;
+use App\Models\AdminNotification;
 use App\Mail\BillingDueNoticeMail;
+use App\Mail\ClientDeactivatedMail;
+use App\Mail\TechnicianJobAssignedMail;
+use App\Services\BillingNotificationService;
+use App\Services\MonthlyBillingScheduleService;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Mail;
 
 class BillingController extends Controller
@@ -20,6 +30,8 @@ class BillingController extends Controller
      */
     public function index(Request $request): View
     {
+        app(BillingNotificationService::class)->runThrottled();
+
         $search      = $request->get('search', '');
         $status      = $request->get('status', '');
         $billingType = $request->get('billing_type', '');
@@ -39,17 +51,23 @@ class BillingController extends Controller
             ->groupBy('client_id')
             ->map(function ($rows) {
                 $latest = $rows->sortByDesc('created_at')->first();
+                $oldestUnpaidOverdue = $rows->whereIn('status', ['pending', 'partial', 'overdue'])
+                    ->filter(fn($b) => $b->due_date && $b->due_date->lte(now()->subDays(7)->startOfDay()))
+                    ->sortBy('due_date')
+                    ->first();
+
                 return (object)[
-                    'client'         => $latest->client,
-                    'total_invoices' => $rows->count(),
-                    'total_amount'   => $rows->sum('total_amount'),
-                    'paid_amount'    => $rows->where('status', 'paid')->sum('total_amount'),
-                    'unpaid_amount'  => $rows->whereIn('status', ['pending','overdue','partial'])->sum('total_amount'),
-                    'has_overdue'    => $rows->where('status', 'overdue')->count() > 0,
-                    'has_pending'    => $rows->whereIn('status', ['pending','overdue','partial'])->count() > 0,
-                    'latest_due'     => $rows->sortByDesc('due_date')->first()->due_date,
-                    'latest_status'  => $latest->status,
-                    'client_id'      => $latest->client_id,
+                    'client'                => $latest->client,
+                    'total_invoices'        => $rows->count(),
+                    'total_amount'          => $rows->sum('total_amount'),
+                    'paid_amount'           => $rows->where('status', 'paid')->sum('total_amount'),
+                    'unpaid_amount'         => $rows->whereIn('status', ['pending','overdue','partial'])->sum('total_amount'),
+                    'has_overdue'           => $rows->where('status', 'overdue')->count() > 0,
+                    'has_pending'           => $rows->whereIn('status', ['pending','overdue','partial'])->count() > 0,
+                    'latest_due'            => $rows->sortByDesc('due_date')->first()->due_date,
+                    'latest_status'         => $latest->status,
+                    'client_id'             => $latest->client_id,
+                    'deactivation_billing'  => $oldestUnpaidOverdue,
                 ];
             })->values();
 
@@ -72,7 +90,40 @@ class BillingController extends Controller
             'overdue_count'  => Billing::where('status', 'overdue')->count(),
         ];
 
-        return view('billings.index', compact('billings', 'search', 'status', 'billingType', 'dateFrom', 'dateTo', 'stats'));
+        $technicians = Technician::whereIn('status', ['available', 'busy'])
+            ->orderBy('name')
+            ->get();
+
+        $penaltySettings = app(MonthlyBillingScheduleService::class)->getPenaltySettings();
+
+        return view('billings.index', compact('billings', 'search', 'status', 'billingType', 'dateFrom', 'dateTo', 'stats', 'technicians', 'penaltySettings'));
+    }
+
+    /**
+     * Save late-payment penalty settings.
+     */
+    public function updatePenaltySettings(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'billing_late_fee_once_enabled' => ['nullable', 'boolean'],
+            'billing_late_fee_amount' => ['required', 'numeric', 'min:0', 'max:50000'],
+        ]);
+
+        $enabledValue = $request->boolean('billing_late_fee_once_enabled') ? '1' : '0';
+        $amountValue = number_format((float) $validated['billing_late_fee_amount'], 2, '.', '');
+
+        foreach ([
+            'billing_late_fee_once_enabled' => $enabledValue,
+            'billing_late_fee_amount' => $amountValue,
+        ] as $key => $value) {
+            Setting::updateOrCreate(
+                ['key' => $key],
+                ['value' => $value, 'group' => 'billing', 'type' => 'text']
+            );
+            Cache::forget("setting_{$key}");
+        }
+
+        return back()->with('success', "Late payment penalty updated (₱{$amountValue}). Delayed unpaid bills will automatically include this extra charge.");
     }
 
     /**
@@ -88,6 +139,7 @@ class BillingController extends Controller
                 'invoice_number' => $b->invoice_number,
                 'billing_type'   => ucfirst($b->billing_type),
                 'total_amount'   => number_format($b->total_amount, 2),
+                'penalty_amount' => number_format((float) ($b->penalty_amount ?? 0), 2),
                 'billing_date'   => $b->billing_date->format('M d, Y'),
                 'due_date'       => $b->due_date->format('M d, Y'),
                 'status'         => $b->status,
@@ -156,7 +208,8 @@ class BillingController extends Controller
     public function show(Billing $billing): View
     {
         $billing->load(['client', 'subscriptionRate', 'creator', 'payments']);
-        return view('billings.show', compact('billing'));
+        $technicians = Technician::whereIn('status', ['available', 'busy'])->orderBy('name')->get();
+        return view('billings.show', compact('billing', 'technicians'));
     }
 
     /**
@@ -279,6 +332,86 @@ class BillingController extends Controller
         $billing->update(['status' => 'overdue']);
 
         return back()->with('success', "{$billing->client->name}'s account has been suspended due to non-payment.");
+    }
+
+    /**
+     * Deactivate a 7+ day overdue client and assign a technician to disconnect via Gmail & in-app notification.
+     */
+    public function deactivateAndAssign(Request $request, Billing $billing): RedirectResponse
+    {
+        if (!in_array($billing->status, ['pending', 'overdue', 'partial'], true)) {
+            return back()->with('error', 'Client can only be deactivated for unpaid invoices.');
+        }
+
+        $validated = $request->validate([
+            'technician_id'  => ['required', 'exists:technicians,id'],
+            'scheduled_date' => ['nullable', 'date'],
+            'notes'          => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $billing->loadMissing('client');
+        $client = $billing->client;
+        $technician = Technician::findOrFail($validated['technician_id']);
+
+        $client->update(['status' => 'inactive']);
+        if ($billing->status !== 'overdue') {
+            $billing->update(['status' => 'overdue']);
+        }
+
+        $job = InstallationJob::create([
+            'client_id'      => $client->id,
+            'technician_id'  => $technician->id,
+            'assigned_by'    => Auth::id(),
+            'job_type'       => 'disconnection',
+            'status'         => 'assigned',
+            'scheduled_date' => $validated['scheduled_date'] ?? now(),
+            'notes'          => $validated['notes'] ?: "Disconnection for unpaid overdue invoice {$billing->invoice_number} (Due: {$billing->due_date->format('M d, Y')}).",
+        ]);
+        $job->load('client');
+
+        // Notify technician in-app and via Gmail
+        TechnicianNotification::notifyJobAssigned($technician, $job);
+        if ($technician->email) {
+            try {
+                Mail::to(trim((string) $technician->email))->send(new TechnicianJobAssignedMail($technician, $job));
+            } catch (\Throwable $e) {
+                \Log::error('Failed to send disconnection job email to technician: ' . $e->getMessage());
+            }
+        }
+
+        // Notify client via Gmail about account deactivation
+        if ($client->email) {
+            try {
+                Mail::to(trim((string) $client->email))->send(new ClientDeactivatedMail($client, $billing, $technician));
+            } catch (\Throwable $e) {
+                \Log::error('Failed to send deactivation email to client: ' . $e->getMessage());
+            }
+        }
+
+        // Mark pending deactivation alerts for this client/billing as read and notify admins
+        AdminNotification::where('type', AdminNotification::TYPE_CLIENT_DEACTIVATION_NEEDED)
+            ->where('is_read', false)
+            ->whereJsonContains('data->client_id', $client->id)
+            ->update(['is_read' => true, 'read_at' => now()]);
+
+        AdminNotification::notifyAdmins(
+            AdminNotification::TYPE_CLIENT_DEACTIVATED,
+            'Client Deactivated & Technician Assigned',
+            "Client '{$client->name}' was deactivated for invoice {$billing->invoice_number} and {$technician->name} was assigned for disconnection via Gmail.",
+            ['client_id' => $client->id, 'billing_id' => $billing->id, 'technician_id' => $technician->id, 'job_id' => $job->id]
+        );
+
+        return back()->with('success', "{$client->name} deactivated and {$technician->name} assigned for disconnection (notified via Gmail).");
+    }
+
+    /**
+     * Manually trigger 3-day due reminders and 7-day deactivation notifications from the Billing page.
+     */
+    public function processDueNotifications(BillingNotificationService $service): RedirectResponse
+    {
+        $result = $service->process();
+
+        return back()->with('success', "Billing check complete: {$result['reminders_sent']} 3-day Gmail reminder(s) sent, {$result['deactivation_alerts']} 7-day deactivation alert(s) created.");
     }
 
     /**

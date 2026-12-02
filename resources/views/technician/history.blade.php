@@ -21,7 +21,7 @@
         .nav-icon { width: 32px; height: 32px; border-radius: 10px; display: flex; align-items: center; justify-content: center; background: rgba(255,255,255,0.06); }
         .nav-section-label { font-size: 10px; font-weight: 800; letter-spacing: 0.15em; text-transform: uppercase; color: rgba(220,38,38,0.55); font-family: 'Syne', sans-serif; padding: 12px 12px 4px; }
         #main-content { margin-left: 260px; width: calc(100% - 260px); height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
-        .topbar { background: rgba(255, 248, 245, 0.98); border-bottom: 1px solid rgba(220,38,38,0.18); padding: 0 32px; height: 70px; display: flex; align-items: center; justify-content: space-between; }
+        .topbar { background: rgba(255, 248, 245, 0.98); border-bottom: 1px solid rgba(220,38,38,0.18); padding: 0 32px; height: 70px; display: flex; align-items: center; justify-content: space-between; position: relative; z-index: 40; }
         .main-scroll { flex: 1; overflow-y: auto; padding: 28px 32px; }
         .avatar { width: 44px; height: 44px; border-radius: 16px; background: linear-gradient(125deg, #dc2626, #ea580c); display: flex; align-items: center; justify-content: center; color: white; font-weight: 800; font-size: 16px; }
         .section-card { background: white; border-radius: 28px; border: 1px solid #ffe0dc; box-shadow: 0 8px 20px rgba(0,0,0,0.02); overflow: hidden; }
@@ -80,6 +80,7 @@
     <header class="topbar">
         <div><h1 class="font-display font-black text-2xl tracking-tight text-gray-900">Job History</h1><p class="text-red-600 text-xs font-bold mt-0.5">⚡ {{ $stats['completedJobs'] }} completed jobs</p></div>
         <div class="flex items-center gap-4">
+            @include('technician.partials.notification-bell')
             <div class="avatar">{{ $initials }}</div>
         </div>
     </header>

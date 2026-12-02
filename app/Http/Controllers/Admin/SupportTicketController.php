@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\SupportTicket;
 use App\Models\Technician;
+use App\Models\TechnicianNotification;
 use App\Models\Client;
 use Illuminate\Http\Request;
 
@@ -71,6 +72,10 @@ class SupportTicketController extends Controller
             'assigned_at' => now(),
             'status' => 'open',
         ]);
+
+        if ($technician = Technician::find($request->technician_id)) {
+            TechnicianNotification::notifyTicketAssigned($technician, $ticket);
+        }
 
         return redirect()->route('admin.support-tickets.show', $ticket)->with('success', 'Ticket assigned to technician.');
     }

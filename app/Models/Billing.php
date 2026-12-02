@@ -18,6 +18,7 @@ class Billing extends Model
         'amount',
         'tax_amount',
         'discount_amount',
+        'penalty_amount',
         'total_amount',
         'billing_type',
         'status',
@@ -27,6 +28,9 @@ class Billing extends Model
         'payment_method',
         'payment_reference',
         'notes',
+        'due_reminder_sent_at',
+        'deactivation_notice_sent_at',
+        'penalty_applied_at',
         'created_by',
     ];
 
@@ -34,10 +38,14 @@ class Billing extends Model
         'amount' => 'decimal:2',
         'tax_amount' => 'decimal:2',
         'discount_amount' => 'decimal:2',
+        'penalty_amount' => 'decimal:2',
         'total_amount' => 'decimal:2',
         'billing_date' => 'date',
         'due_date' => 'date',
         'paid_date' => 'date',
+        'due_reminder_sent_at' => 'datetime',
+        'deactivation_notice_sent_at' => 'datetime',
+        'penalty_applied_at' => 'datetime',
         'is_active' => 'boolean',
     ];
 
@@ -78,18 +86,22 @@ class Billing extends Model
      */
     public static function generateInvoiceNumber(): string
     {
-        $prefix = 'INV-';
-        $year = date('Y');
-        $month = date('m');
-        
-        $lastBilling = self::whereYear('created_at', $year)
-            ->whereMonth('created_at', $month)
+        $prefix = 'INV-' . date('Ym');
+
+        $lastBilling = self::where('invoice_number', 'like', $prefix . '%')
             ->orderBy('id', 'desc')
             ->first();
 
-        $sequence = $lastBilling ? (int)substr($lastBilling->invoice_number, -4) + 1 : 1;
-        
-        return $prefix . $year . $month . str_pad($sequence, 4, '0', STR_PAD_LEFT);
+        $sequence = ($lastBilling && preg_match('/(\d{4,})$/', $lastBilling->invoice_number, $m))
+            ? ((int) $m[1]) + 1
+            : 1;
+
+        do {
+            $candidate = $prefix . str_pad((string) $sequence, 4, '0', STR_PAD_LEFT);
+            $sequence++;
+        } while (self::where('invoice_number', $candidate)->exists());
+
+        return $candidate;
     }
 
     /**

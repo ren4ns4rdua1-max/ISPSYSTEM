@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Models\Technician;
-use App\Mail\TechnicianVerifyEmailMail;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -49,20 +48,17 @@ class UserController extends Controller
             $photo = $request->file('photo')->store('users', 'public');
         }
 
-        // Technicians start unverified (email_verified_at = null)
         $user = User::create([
             'name'              => $request->name,
             'email'             => $request->email,
             'password'          => Hash::make($request->password),
             'role'              => $request->role,
             'photo'             => $photo,
-            'email_verified_at' => $request->role === 'admin' ? now() : null,
+            'email_verified_at' => now(),
         ]);
 
         if ($request->role === 'technician') {
-            $verificationToken = Str::random(64);
-
-            $technician = Technician::create([
+            Technician::create([
                 'user_id'                  => $user->id,
                 'name'                     => $user->name,
                 'email'                    => $user->email,
@@ -71,17 +67,11 @@ class UserController extends Controller
                 'specialization'           => $request->specialization,
                 'area_coverage'            => $request->area_coverage,
                 'photo'                    => $photo,
-                'email_verification_token' => $verificationToken,
-                'email_verified_at'        => null,
+                'email_verification_token' => null,
+                'email_verified_at'        => now(),
             ]);
 
-            try {
-                Mail::to($technician->email)->send(new TechnicianVerifyEmailMail($technician));
-            } catch (\Exception $e) {
-                \Log::error('Failed to send technician verification email: ' . $e->getMessage());
-            }
-
-            return redirect()->route('users.index')->with('success', "Technician '{$user->name}' created. A verification email has been sent to {$user->email}. Status is pending until verified.");
+            return redirect()->route('users.index')->with('success', "Technician '{$user->name}' created successfully.");
         }
 
         return redirect()->route('users.index')->with('success', 'User created successfully.');
@@ -99,7 +89,11 @@ class UserController extends Controller
             'email' => ['required', 'string', 'email', 'max:255', 'unique:'.User::class.',email,'.$user->id],
             'role'  => ['sometimes', 'in:admin,technician'],
             'photo' => ['nullable', 'image', 'mimes:jpeg,png,jpg,gif', 'max:2048'],
+
+            // Change Password (optional)
+            'password' => ['nullable', 'min:8', 'confirmed'],
         ]);
+
 
         $oldRole = $user->role;
         $newRole = $request->role ?? $user->role;
@@ -118,8 +112,20 @@ class UserController extends Controller
         $user->update($data);
 
         if ($request->filled('password')) {
-            $user->update(['password' => Hash::make($request->password)]);
+            $user->update([
+                'password' => Hash::make($request->password),
+            ]);
+
+            // If this user is linked to a client, update the client's portal temp password.
+            // Note: clients.portal_temp_password is NOT the hashed login password; it's admin reference/display.
+            $client = $user->clientProfile()->first();
+            if ($client) {
+                $client->update([
+                    'portal_temp_password' => $request->password,
+                ]);
+            }
         }
+
 
         if ($newRole === 'technician') {
             Technician::firstOrCreate(

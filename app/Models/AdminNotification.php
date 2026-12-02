@@ -15,11 +15,16 @@ class AdminNotification extends Model
      */
     const TYPE_JOB_COMPLETED = 'job_completed';
     const TYPE_CLIENT_APPROVED = 'client_approved';
+    const TYPE_CLIENT_PLAN_APPROVED = 'client_plan_approved';
+    const TYPE_CLIENT_ID_SUBMITTED = 'client_id_submitted';
+    const TYPE_CLIENT_APPLIED = 'client_applied';
     const TYPE_CLIENT_REJECTED = 'client_rejected';
     const TYPE_PAYMENT_RECEIVED = 'payment_received';
     const TYPE_JOB_ASSIGNED = 'job_assigned';
     const TYPE_PAYMENT_DUE_SOON = 'payment_due_soon';
     const TYPE_PAYMENT_OVERDUE = 'payment_overdue';
+    const TYPE_CLIENT_DEACTIVATION_NEEDED = 'client_deactivation_needed';
+    const TYPE_CLIENT_DEACTIVATED = 'client_deactivated';
 
     /**
      * The attributes that are mass assignable.
@@ -147,10 +152,16 @@ class AdminNotification extends Model
             $data['completion_notes'] = $job->completion_notes;
         }
 
+        $isDisconnection = $job->job_type === 'disconnection';
+        $title = $isDisconnection ? 'Disconnection Completed' : 'Job Completed';
+        $message = $isDisconnection
+            ? "{$technicianName} has completed the disconnection for {$clientName}. Client status is now disconnected (inactive) and notified via Gmail."
+            : "{$technicianName} has completed the {$job->job_type_label} for {$clientName}.";
+
         static::notifyAdmins(
             self::TYPE_JOB_COMPLETED,
-            'Job Completed',
-            "{$technicianName} has completed the {$job->job_type_label} for {$clientName}.",
+            $title,
+            $message,
             $data
         );
     }
