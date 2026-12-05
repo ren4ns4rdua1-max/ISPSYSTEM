@@ -58,6 +58,17 @@
                 </div>
             @endif
 
+            @if($ticket->proof_photo)
+                <div style="margin-top:18px;">
+                    <p style="font-size:12px;font-weight:800;color:#94a3b8;text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px;">Proof of Completion Photo</p>
+                    <div style="padding:14px 16px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:14px;">
+                        <a href="{{ asset('storage/' . $ticket->proof_photo) }}" target="_blank">
+                            <img src="{{ asset('storage/' . $ticket->proof_photo) }}" alt="Completion Proof Photo" style="max-width:100%;max-height:320px;border-radius:10px;border:1px solid #cbd5e1;">
+                        </a>
+                    </div>
+                </div>
+            @endif
+
             <div style="margin-top:18px;display:flex;gap:12px;flex-wrap:wrap;align-items:center;">
                 @if($ticket->status === 'resolved' && !$ticket->client_confirmed_at)
                     <form method="POST" action="{{ route('portal.tickets.confirmResolution', $ticket) }}">

@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>ISP Billing Management System</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -28,36 +29,40 @@
             background: var(--off-white);
             color: #0f172a;
             line-height: 1.6;
-            cursor: none;
+            cursor: auto;
         }
 
-        /* =================== CUSTOM CURSOR =================== */
-        .cursor-dot {
-            position: fixed;
-            width: 8px; height: 8px;
-            background: #dc2626;
-            border-radius: 50%;
-            pointer-events: none;
-            z-index: 9999;
-            transform: translate(-50%, -50%);
-            transition: transform 0.1s ease, background 0.2s;
-        }
-
+        /* =================== SUBTLE AMBIENT CURSOR GLOW =================== */
+        .cursor-dot,
         .cursor-ring {
-            position: fixed;
-            width: 36px; height: 36px;
-            border: 1.5px solid rgba(220,38,38,.6);
-            border-radius: 50%;
-            pointer-events: none;
-            z-index: 9998;
-            transform: translate(-50%, -50%);
-            transition: width 0.3s ease, height 0.3s ease, border-color 0.3s, transform 0.12s ease;
+            display: none !important;
         }
 
-        .cursor-ring.hover {
-            width: 56px; height: 56px;
-            border-color: rgba(220,38,38,.9);
-            background: rgba(220,38,38,.05);
+        .cursor-glow {
+            position: fixed;
+            width: 140px;
+            height: 140px;
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 9997;
+            transform: translate(-50%, -50%);
+            background: radial-gradient(circle, rgba(220, 38, 38, 0.12) 0%, rgba(220, 38, 38, 0.04) 45%, transparent 72%);
+            opacity: 0;
+            transition: opacity 0.25s ease, width 0.25s ease, height 0.25s ease;
+        }
+
+        .cursor-glow.active {
+            opacity: 1;
+        }
+
+        .cursor-glow.hover {
+            width: 175px;
+            height: 175px;
+            background: radial-gradient(circle, rgba(220, 38, 38, 0.18) 0%, rgba(239, 68, 68, 0.06) 50%, transparent 74%);
+        }
+
+        @media (hover: none), (pointer: coarse) {
+            .cursor-glow { display: none !important; }
         }
 
         .font-display { font-family: 'Syne', sans-serif; }
@@ -378,7 +383,7 @@
             font-size: .95rem;
             text-decoration: none;
             border: none;
-            cursor: none;
+            cursor: pointer;
             box-shadow: 0 8px 28px rgba(220,38,38,.45), 0 0 0 1px rgba(220,38,38,.3);
             transition: all .3s ease;
             position: relative;
@@ -414,7 +419,7 @@
             font-size: .95rem;
             text-decoration: none;
             border: 1px solid rgba(255,255,255,.15);
-            cursor: none;
+            cursor: pointer;
             transition: all .3s ease;
         }
 
@@ -616,7 +621,7 @@
             position: relative;
             overflow: hidden;
             transition: all .45s cubic-bezier(0.175,0.885,0.32,1.275);
-            cursor: none;
+            cursor: pointer;
         }
 
         /* Shine sweep on hover */
@@ -761,7 +766,7 @@
         .plan-description svg { color: #22c55e; flex-shrink: 0; }
 
         .subscribe-btn, .view-details-btn {
-            cursor: none;
+            cursor: pointer;
         }
 
         .plan-buttons {
@@ -892,7 +897,7 @@
             transition: all .4s ease;
             position: relative;
             overflow: hidden;
-            cursor: none;
+            cursor: pointer;
         }
 
         /* Glow corner on hover */
@@ -970,7 +975,7 @@
             background: #f9fafb;
             transition: all .3s;
             outline: none;
-            cursor: none;
+            cursor: text;
         }
 
         .form-field input:focus,
@@ -996,7 +1001,7 @@
             font-size: 1rem;
             font-weight: 700;
             font-family: 'DM Sans', sans-serif;
-            cursor: none;
+            cursor: pointer;
             transition: all .3s;
             box-shadow: 0 8px 24px rgba(220,38,38,.3);
             position: relative;
@@ -1090,7 +1095,7 @@
             border: none;
             color: white;
             font-size: 1.3rem;
-            cursor: none;
+            cursor: pointer;
             display: flex; align-items: center; justify-content: center;
             transition: all .3s;
             z-index: 2;
@@ -1138,7 +1143,7 @@
             font-size: .88rem;
             font-weight: 600;
             color: var(--muted);
-            cursor: none;
+            cursor: pointer;
             transition: all .3s;
             font-family: 'DM Sans', sans-serif;
         }
@@ -1175,7 +1180,7 @@
             background: #f9fafb;
             transition: all .25s;
             outline: none;
-            cursor: none;
+            cursor: text;
         }
 
 .modal-field input:focus {
@@ -1195,7 +1200,7 @@
             background: #f9fafb;
             transition: all .25s;
             outline: none;
-            cursor: none;
+            cursor: pointer;
         }
 
         .modal-field select:focus {
@@ -1214,7 +1219,7 @@
             font-size: .95rem;
             font-weight: 700;
             font-family: 'DM Sans', sans-serif;
-            cursor: none;
+            cursor: pointer;
             transition: all .3s;
             margin-top: .5rem;
             box-shadow: 0 6px 20px rgba(220,38,38,.3);
@@ -1378,7 +1383,7 @@
             font-size: 1rem;
             text-decoration: none;
             transition: all .3s;
-            cursor: none;
+            cursor: pointer;
         }
 
         .social-btn:hover {
@@ -1610,9 +1615,8 @@
 </head>
 <body>
 
-    <!-- Custom Cursor -->
-    <div class="cursor-dot" id="cursorDot"></div>
-    <div class="cursor-ring" id="cursorRing"></div>
+    <!-- Subtle Cursor Glow + Tooltip -->
+    <div class="cursor-glow" id="cursorGlow"></div>
     <div id="cursor-tooltip"></div>
 
     <!-- Toast -->
@@ -2062,222 +2066,473 @@
 
     <!-- =================== CHAT WIDGET (welcome page) =================== -->
     <style>
-        /* Chat widget (welcome page) */
         .chat-fab {
             position: fixed;
-            cursor: pointer;
-
-            right: 1.75rem;
-            bottom: 1.75rem;
-            width: 56px;
-            height: 56px;
-            border-radius: 50%;
-            border: 1px solid rgba(220,38,38,.35);
-            background: linear-gradient(135deg, #dc2626, #b91c1c);
-            color: white;
-            display: flex;
+            right: 1.5rem;
+            bottom: 1.5rem;
+            height: 54px;
+            padding: 0 1.2rem;
+            border-radius: 999px;
+            border: 1px solid rgba(255,255,255,.16);
+            background: linear-gradient(135deg, #dc2626 0%, #b91c1c 100%);
+            color: #ffffff;
+            display: inline-flex;
             align-items: center;
-            justify-content: center;
-            font-size: 1.25rem;
+            gap: .6rem;
+            font-family: 'DM Sans', sans-serif;
+            font-size: .88rem;
+            font-weight: 700;
+            letter-spacing: -.01em;
             cursor: pointer;
             z-index: 10000;
-            box-shadow: 0 18px 40px rgba(220,38,38,.28);
-            transition: transform .2s ease;
+            box-shadow: 0 16px 38px rgba(220,38,38,.36), 0 4px 14px rgba(15,23,42,.24);
+            transition: transform .22s cubic-bezier(.22,1,.36,1), box-shadow .22s ease;
         }
-        .chat-fab:hover { transform: translateY(-2px); }
+        .chat-fab:hover {
+            transform: translateY(-3px) scale(1.02);
+            box-shadow: 0 22px 44px rgba(220,38,38,.45), 0 6px 18px rgba(15,23,42,.3);
+        }
+        .chat-fab-dot {
+            width: 9px;
+            height: 9px;
+            border-radius: 50%;
+            background: #22c55e;
+            box-shadow: 0 0 0 3px rgba(34,197,94,.25);
+            flex-shrink: 0;
+        }
+        .chat-fab-badge {
+            min-width: 20px;
+            height: 20px;
+            padding: 0 6px;
+            border-radius: 999px;
+            background: #ffffff;
+            color: #dc2626;
+            font-size: .72rem;
+            font-weight: 800;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .chat-fab-badge.hidden { display: none; }
+
         .chat-panel {
             position: fixed;
-            right: 1.1rem;
-            bottom: 5.9rem;
-            width: 360px;
-            max-width: calc(100vw - 2rem);
-            height: 520px;
-            max-height: calc(100vh - 7rem);
-            background: rgba(12,14,26,.92);
-            border: 1px solid rgba(220,38,38,.25);
-            border-radius: 18px;
-            box-shadow: 0 30px 90px rgba(0,0,0,.55);
-            backdrop-filter: blur(12px);
-            transform: translateY(14px);
+            right: 1.5rem;
+            bottom: 5.5rem;
+            width: 400px;
+            max-width: calc(100vw - 1.5rem);
+            height: 590px;
+            max-height: calc(100vh - 6.8rem);
+            background: linear-gradient(180deg, rgba(15, 18, 34, .97) 0%, rgba(10, 12, 24, .98) 100%);
+            border: 1px solid rgba(255,255,255,.12);
+            border-radius: 22px;
+            box-shadow: 0 32px 90px rgba(0,0,0,.62), 0 0 0 1px rgba(220,38,38,.18);
+            backdrop-filter: blur(18px);
+            transform: translateY(16px) scale(.97);
             opacity: 0;
             pointer-events: none;
             z-index: 10001;
             display: flex;
             flex-direction: column;
             overflow: hidden;
+            transition: transform .26s cubic-bezier(.22,1,.36,1), opacity .22s ease;
         }
         .chat-panel.open {
             opacity: 1;
-            transform: translateY(0);
+            transform: translateY(0) scale(1);
             pointer-events: auto;
         }
         .chat-head {
-            padding: .9rem 1rem;
+            padding: 1rem 1.1rem;
             display: flex;
             align-items: center;
             justify-content: space-between;
             gap: .75rem;
-            background: linear-gradient(135deg, rgba(220,38,38,.18), rgba(185,28,28,.08));
-            border-bottom: 1px solid rgba(255,255,255,.08);
+            background: linear-gradient(135deg, rgba(220,38,38,.26), rgba(30,41,59,.45));
+            border-bottom: 1px solid rgba(255,255,255,.09);
+        }
+        .chat-head-left {
+            display: flex;
+            align-items: center;
+            gap: .7rem;
+            min-width: 0;
+        }
+        .chat-avatar {
+            width: 38px;
+            height: 38px;
+            border-radius: 12px;
+            background: linear-gradient(135deg, #dc2626, #ef4444);
+            color: #fff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            box-shadow: 0 6px 16px rgba(220,38,38,.35);
+            position: relative;
+        }
+        .chat-avatar-status {
+            position: absolute;
+            bottom: -2px;
+            right: -2px;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: #22c55e;
+            border: 2px solid #111424;
         }
         .chat-title {
             display: flex;
             flex-direction: column;
-            line-height: 1.1;
+            line-height: 1.2;
+            min-width: 0;
         }
         .chat-title strong {
             font-family: 'Syne', sans-serif;
             color: #fff;
             font-size: .95rem;
+            font-weight: 700;
         }
         .chat-title span {
-            color: rgba(255,255,255,.6);
-            font-size: .78rem;
-            font-weight: 600;
+            color: rgba(226,232,240,.72);
+            font-size: .74rem;
+            font-weight: 500;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
         }
-        .chat-close {
-            width: 34px;
-            height: 34px;
-            border-radius: 12px;
+        .chat-head-actions {
+            display: flex;
+            align-items: center;
+            gap: .4rem;
+            flex-shrink: 0;
+        }
+        .chat-icon-btn {
+            width: 32px;
+            height: 32px;
+            border-radius: 10px;
             background: rgba(255,255,255,.08);
-            color: rgba(255,255,255,.9);
+            color: rgba(255,255,255,.88);
             border: 1px solid rgba(255,255,255,.12);
             cursor: pointer;
             display: flex;
             align-items: center;
             justify-content: center;
+            font-size: .95rem;
             transition: all .2s ease;
         }
-        .chat-close:hover { background: rgba(255,255,255,.14); transform: rotate(90deg) scale(1.02); }
+        .chat-icon-btn:hover { background: rgba(255,255,255,.18); color: #fff; }
+        .chat-close:hover { transform: rotate(90deg); }
+
+        .chat-quick-bar {
+            padding: .7rem .9rem;
+            background: rgba(255,255,255,.03);
+            border-bottom: 1px solid rgba(255,255,255,.07);
+        }
+        .chat-quick {
+            display: flex;
+            flex-wrap: wrap;
+            gap: .42rem;
+        }
+        .chat-chip {
+            border: 1px solid rgba(255,255,255,.13);
+            background: rgba(255,255,255,.06);
+            color: #f1f5f9;
+            padding: .38rem .68rem;
+            border-radius: 999px;
+            font-size: .75rem;
+            font-weight: 600;
+            font-family: 'DM Sans', sans-serif;
+            cursor: pointer;
+            transition: all .18s ease;
+        }
+        .chat-chip:hover {
+            border-color: rgba(239,68,68,.6);
+            background: rgba(220,38,38,.22);
+            color: #ffffff;
+            transform: translateY(-1px);
+        }
 
         .chat-body {
             padding: .9rem 1rem;
             overflow-y: auto;
             flex: 1;
+            scrollbar-width: thin;
+            scrollbar-color: rgba(255,255,255,.18) transparent;
+        }
+        .chat-body::-webkit-scrollbar { width: 5px; }
+        .chat-body::-webkit-scrollbar-thumb { background: rgba(255,255,255,.18); border-radius: 999px; }
+
+        .chat-messages { display: flex; flex-direction: column; gap: .7rem; }
+        .chat-row { display: flex; flex-direction: column; gap: .22rem; }
+        .chat-row.user { align-items: flex-end; }
+        .chat-row.bot { align-items: flex-start; }
+
+        .chat-msg {
+            max-width: 90%;
+            padding: .75rem .92rem;
+            border-radius: 16px;
+            font-size: .84rem;
+            line-height: 1.5;
+            border: 1px solid rgba(255,255,255,.09);
+            word-break: break-word;
+        }
+        .chat-row.user .chat-msg {
+            background: linear-gradient(135deg, #dc2626, #b91c1c);
+            border-color: rgba(248,113,113,.4);
+            color: #ffffff;
+            border-bottom-right-radius: 4px;
+            box-shadow: 0 6px 18px rgba(220,38,38,.22);
+        }
+        .chat-row.bot .chat-msg {
+            background: rgba(255,255,255,.07);
+            color: #e2e8f0;
+            border-bottom-left-radius: 4px;
+        }
+        .chat-time {
+            font-size: .67rem;
+            color: rgba(148,163,184,.75);
+            padding: 0 .25rem;
         }
 
-        .chat-quick {
+        .chat-rich-title {
+            font-weight: 700;
+            color: #ffffff;
+            margin-bottom: .35rem;
+            font-size: .86rem;
+        }
+        .chat-rich-list {
+            margin: .35rem 0 0;
+            padding-left: 1.05rem;
+            display: flex;
+            flex-direction: column;
+            gap: .28rem;
+            color: #cbd5e1;
+            font-size: .8rem;
+        }
+        .chat-plan-card {
+            margin-top: .45rem;
+            padding: .55rem .7rem;
+            border-radius: 11px;
+            background: rgba(15,23,42,.72);
+            border: 1px solid rgba(255,255,255,.1);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: .5rem;
+        }
+        .chat-plan-meta { font-size: .77rem; line-height: 1.3; }
+        .chat-plan-meta strong { display: block; color: #fff; font-size: .81rem; }
+        .chat-plan-meta span { color: #94a3b8; }
+
+        .chat-actions {
             display: flex;
             flex-wrap: wrap;
-            gap: .55rem;
-            margin-bottom: .9rem;
+            gap: .4rem;
+            margin-top: .55rem;
         }
-
-        .chat-chip {
-            border: 1px solid rgba(255,255,255,.12);
-            background: rgba(255,255,255,.06);
-            color: rgba(255,255,255,.85);
-            padding: .45rem .7rem;
-            border-radius: 999px;
-            font-size: .82rem;
+        .chat-action-btn {
+            padding: .4rem .72rem;
+            border-radius: 10px;
+            border: 1px solid rgba(239,68,68,.45);
+            background: rgba(220,38,38,.2);
+            color: #fecaca;
+            font-size: .75rem;
             font-weight: 700;
+            font-family: 'DM Sans', sans-serif;
             cursor: pointer;
             transition: all .18s ease;
         }
-        .chat-chip:hover {
-            border-color: rgba(220,38,38,.45);
-            background: rgba(220,38,38,.14);
+        .chat-action-btn:hover {
+            background: #dc2626;
+            color: #ffffff;
+            border-color: #ef4444;
+        }
+        .chat-action-btn.secondary {
+            border-color: rgba(255,255,255,.16);
+            background: rgba(255,255,255,.08);
+            color: #e2e8f0;
+        }
+        .chat-action-btn.secondary:hover {
+            background: rgba(255,255,255,.18);
+            color: #ffffff;
         }
 
-        .chat-messages { display: flex; flex-direction: column; gap: .55rem; }
-.chat-msg {
-            max-width: 88%;
-            padding: .7rem .9rem;
-            font-size: 1rem;
-            line-height: 1.5;
+        .chat-inline-form {
+            display: flex;
+            flex-direction: column;
+            gap: .45rem;
+            margin-top: .55rem;
+        }
+        .chat-inline-input {
+            width: 100%;
+            background: rgba(15,23,42,.85);
+            border: 1px solid rgba(255,255,255,.14);
+            border-radius: 10px;
+            padding: .5rem .7rem;
+            color: #fff;
+            font-size: .78rem;
+            font-family: 'DM Sans', sans-serif;
+            outline: none;
+            cursor: text;
+        }
+        .chat-inline-input:focus { border-color: #ef4444; }
+        .chat-inline-submit {
+            padding: .52rem .8rem;
+            border-radius: 10px;
+            border: none;
+            background: linear-gradient(135deg, #059669, #047857);
+            color: #fff;
+            font-size: .78rem;
+            font-weight: 700;
+            font-family: 'DM Sans', sans-serif;
+            cursor: pointer;
+        }
 
+        .chat-typing {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: .65rem .85rem;
             border-radius: 14px;
-            font-size: .9rem;
-            line-height: 1.4;
+            background: rgba(255,255,255,.07);
             border: 1px solid rgba(255,255,255,.08);
-            white-space: pre-wrap;
-            word-break: break-word;
         }
-        .chat-msg.user {
-            align-self: flex-end;
-            background: rgba(220,38,38,.18);
-            border-color: rgba(220,38,38,.35);
-            color: rgba(255,255,255,.95);
+        .chat-typing span {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: #94a3b8;
+            animation: chatBounce 1.1s infinite ease-in-out;
         }
-        .chat-msg.bot {
-            align-self: flex-start;
-            background: rgba(255,255,255,.06);
-            color: rgba(255,255,255,.92);
+        .chat-typing span:nth-child(2) { animation-delay: .15s; }
+        .chat-typing span:nth-child(3) { animation-delay: .3s; }
+        @keyframes chatBounce {
+            0%, 80%, 100% { transform: translateY(0); opacity: .45; }
+            40% { transform: translateY(-4px); opacity: 1; }
         }
 
         .chat-foot {
-            padding: .85rem 1rem;
-            border-top: 1px solid rgba(255,255,255,.08);
+            padding: .8rem .95rem;
+            border-top: 1px solid rgba(255,255,255,.09);
+            background: rgba(255,255,255,.02);
             display: flex;
-            gap: .6rem;
+            gap: .55rem;
             align-items: center;
         }
         .chat-input {
             flex: 1;
-            background: rgba(255,255,255,.07);
-            border: 1px solid rgba(255,255,255,.12);
-            border-radius: 14px;
-            padding: .65rem .85rem;
+            background: rgba(255,255,255,.08);
+            border: 1px solid rgba(255,255,255,.14);
+            border-radius: 12px;
+            padding: .65rem .88rem;
             color: #fff;
             outline: none;
+            cursor: text;
             font-family: 'DM Sans', sans-serif;
-            font-size: .9rem;
+            font-size: .85rem;
+            transition: border-color .2s;
         }
-        .chat-input::placeholder { color: rgba(255,255,255,.55); }
+        .chat-input:focus { border-color: rgba(239,68,68,.65); }
+        .chat-input::placeholder { color: rgba(203,213,225,.55); }
         .chat-send {
-            width: 44px;
-            height: 44px;
-            border-radius: 14px;
-            border: 1px solid rgba(220,38,38,.35);
+            width: 42px;
+            height: 42px;
+            border-radius: 12px;
+            border: 1px solid rgba(239,68,68,.4);
             background: linear-gradient(135deg, #dc2626, #b91c1c);
             color: #fff;
             cursor: pointer;
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 1.05rem;
-            transition: transform .15s ease;
+            transition: transform .15s ease, box-shadow .15s ease;
+            flex-shrink: 0;
         }
-        .chat-send:hover { transform: translateY(-1px); }
+        .chat-send:hover { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(220,38,38,.35); }
 
         @media (max-width: 560px) {
-            .chat-panel { right: .7rem; left: .7rem; width: auto; }
-            .chat-fab { right: 1rem; bottom: 1rem; }
+            .chat-panel { right: .7rem; left: .7rem; width: auto; bottom: 5rem; height: 76vh; }
+            .chat-fab { right: 1rem; bottom: 1rem; padding: 0 .95rem; }
+            .chat-fab-text { display: none; }
         }
     </style>
 
+    @php
+        $chatPlansData = $subscriptionRates->map(function ($rate) {
+            return [
+                'name' => $rate->plan_name,
+                'speed' => $rate->speed,
+                'type' => $rate->plan_type ?? 'Residential',
+                'fee' => number_format((float) $rate->monthly_fee, 0),
+                'install_fee' => number_format((float) ($rate->installation_fee ?? 0), 0),
+                'cycle' => $rate->billing_cycle ?? 'Monthly',
+                'description' => $rate->description ?? '',
+            ];
+        })->values()->all();
+
+        $chatSupportMeta = [
+            'appName' => config('app.name', 'NetManager'),
+            'phone' => $s['welcome_contact_phone'] ?? '+1 (555) 123-4567',
+            'email' => $s['welcome_contact_email'] ?? 'support@netmanager.com',
+            'address' => $s['welcome_contact_address'] ?? '123 Internet Street, Tech City, TC 12345',
+            'contactUrl' => route('contact.store'),
+            'csrfRefreshUrl' => route('csrf.token'),
+            'csrfToken' => csrf_token(),
+        ];
+    @endphp
+
     <div id="chat-widget" aria-label="Support chat widget">
-        <button id="chat-fab" class="chat-fab" aria-expanded="false" aria-controls="chat-panel" title="Chat with support">
-            💬
+        <button id="chat-fab" class="chat-fab" type="button" aria-expanded="false" aria-controls="chat-panel" title="Chat with support">
+            <span class="chat-fab-dot" aria-hidden="true"></span>
+            <svg width="19" height="19" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/>
+            </svg>
+            <span class="chat-fab-text">Support &amp; Help</span>
+            <span id="chat-fab-badge" class="chat-fab-badge">1</span>
         </button>
 
-        <div id="chat-panel" class="chat-panel" role="dialog" aria-modal="false">
+        <div id="chat-panel" class="chat-panel" role="dialog" aria-modal="false" aria-label="Support Assistant">
             <div class="chat-head">
-                <div class="chat-title">
-                    <strong>Support Chat</strong>
-                    <span>Ask about plans, installation, or problems</span>
+                <div class="chat-head-left">
+                    <div class="chat-avatar">
+                        <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 5.636l-3.536 3.536m0 5.656l3.536 3.536M9.172 9.172L5.636 5.636m3.536 9.192l-3.536 3.536M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-5 0a4 4 0 11-8 0 4 4 0 018 0z"/>
+                        </svg>
+                        <span class="chat-avatar-status"></span>
+                    </div>
+                    <div class="chat-title">
+                        <strong>{{ config('app.name', 'NetManager') }} Support</strong>
+                        <span>Online &bull; Plans, GCash &amp; Tech Help</span>
+                    </div>
                 </div>
-                <button id="chat-close" class="chat-close" aria-label="Close chat">×</button>
+                <div class="chat-head-actions">
+                    <button id="chat-reset" class="chat-icon-btn" type="button" title="Reset chat" aria-label="Reset chat">&#8635;</button>
+                    <button id="chat-close" class="chat-icon-btn chat-close" type="button" title="Close chat" aria-label="Close chat">&times;</button>
+                </div>
             </div>
 
-            <div class="chat-body">
+            <div class="chat-quick-bar">
                 <div class="chat-quick" id="chat-quick">
-                    <button type="button" class="chat-chip" data-chat="pricing">Pricing / Plan comparison</button>
-                    <button type="button" class="chat-chip" data-chat="apply">How to apply</button>
-                    <button type="button" class="chat-chip" data-chat="installation">Installation time</button>
-                    <button type="button" class="chat-chip" data-chat="support">I have a problem</button>
+                    <button type="button" class="chat-chip" data-chat="pricing">Plans &amp; Prices</button>
+                    <button type="button" class="chat-chip" data-chat="apply">How to Apply</button>
+                    <button type="button" class="chat-chip" data-chat="billing">GCash &amp; Billing</button>
+                    <button type="button" class="chat-chip" data-chat="troubleshoot">Fix Connection</button>
+                    <button type="button" class="chat-chip" data-chat="portal">Client Portal</button>
+                    <button type="button" class="chat-chip" data-chat="escalate">Message Admin</button>
                 </div>
+            </div>
 
-                <div id="chat-messages" class="chat-messages">
-                    <div class="chat-msg bot">Hi! I’m NetManager support assistant. What problem are you encountering?</div>
-                    <div class="chat-msg bot">You can ask things like: “pricing”, “how to apply”, “installation time”, or “help—my internet is down”.</div>
-
-                </div>
+            <div class="chat-body" id="chat-body">
+                <div id="chat-messages" class="chat-messages"></div>
             </div>
 
             <div class="chat-foot">
-                <input id="chat-input" class="chat-input" type="text" placeholder="Type your question…" autocomplete="off" />
-                <button id="chat-send" class="chat-send" type="button" aria-label="Send">➤</button>
+                <input id="chat-input" class="chat-input" type="text" placeholder="Ask about plans, GCash, LOS light, login..." autocomplete="off" />
+                <button id="chat-send" class="chat-send" type="button" aria-label="Send message">
+                    <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M5 12h14M13 5l7 7-7 7"/>
+                    </svg>
+                </button>
             </div>
         </div>
     </div>
@@ -2353,74 +2608,414 @@
             const widget = document.getElementById('chat-widget');
             if (!widget) return;
 
+            const CHAT_PLANS = @json($chatPlansData);
+            const CHAT_META = @json($chatSupportMeta);
+
             const panel = document.getElementById('chat-panel');
             const fab = document.getElementById('chat-fab');
+            const fabBadge = document.getElementById('chat-fab-badge');
             const closeBtn = document.getElementById('chat-close');
+            const resetBtn = document.getElementById('chat-reset');
+            const chatBody = document.getElementById('chat-body');
             const messages = document.getElementById('chat-messages');
             const quick = document.getElementById('chat-quick');
             const input = document.getElementById('chat-input');
             const sendBtn = document.getElementById('chat-send');
 
-            function addMsg(text, who){
-                const div = document.createElement('div');
-                div.className = 'chat-msg ' + (who === 'user' ? 'user' : 'bot');
-                div.textContent = text;
-                messages.appendChild(div);
-                messages.scrollTop = messages.scrollHeight;
+            function esc(v) {
+                return String(v ?? '')
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;')
+                    .replace(/'/g, '&#39;');
             }
 
-            function botReply(userText){
-                const t = (userText || '').toLowerCase();
+            function nowLabel() {
+                const d = new Date();
+                return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            }
+
+            function scrollChatBottom() {
+                if (chatBody) chatBody.scrollTop = chatBody.scrollHeight;
+            }
+
+            function addUserMsg(text) {
+                const row = document.createElement('div');
+                row.className = 'chat-row user';
+                const bubble = document.createElement('div');
+                bubble.className = 'chat-msg';
+                bubble.textContent = text;
+                const time = document.createElement('span');
+                time.className = 'chat-time';
+                time.textContent = nowLabel();
+                row.appendChild(bubble);
+                row.appendChild(time);
+                messages.appendChild(row);
+                scrollChatBottom();
+            }
+
+            function addBotHtml(html) {
+                const row = document.createElement('div');
+                row.className = 'chat-row bot';
+                const bubble = document.createElement('div');
+                bubble.className = 'chat-msg';
+                bubble.innerHTML = html;
+                const time = document.createElement('span');
+                time.className = 'chat-time';
+                time.textContent = nowLabel();
+                row.appendChild(bubble);
+                row.appendChild(time);
+                messages.appendChild(row);
+                scrollChatBottom();
+                return row;
+            }
+
+            function buildPlansReply() {
+                if (!CHAT_PLANS.length) {
+                    return `<div class="chat-rich-title">Available Internet Plans</div>
+                        <div>Please check our active plans section on this page or message our support team for current rates.</div>
+                        <div class="chat-actions">
+                            <button type="button" class="chat-action-btn" data-bot-action="apply">Start Application &rarr;</button>
+                            <button type="button" class="chat-action-btn secondary" data-bot-topic="escalate">Ask Support</button>
+                        </div>`;
+                }
+
+                const cards = CHAT_PLANS.slice(0, 5).map(p => `
+                    <div class="chat-plan-card">
+                        <div class="chat-plan-meta">
+                            <strong>${esc(p.name)} (${esc(p.speed)})</strong>
+                            <span>&#8369;${esc(p.fee)} / ${esc(p.cycle)}${Number(String(p.install_fee).replace(/,/g, '')) > 0 ? ` &middot; Install: &#8369;${esc(p.install_fee)}` : ' &middot; Free Install'}</span>
+                        </div>
+                        <button type="button" class="chat-action-btn" data-apply-plan="${esc(p.name)}">Apply</button>
+                    </div>
+                `).join('');
+
+                return `<div class="chat-rich-title">Active Fiber Plans &amp; Rates</div>
+                    <div style="color:#cbd5e1;font-size:.79rem;">Choose a plan below to apply right away:</div>
+                    ${cards}
+                    <div class="chat-actions">
+                        <button type="button" class="chat-action-btn secondary" data-bot-topic="apply">How application works</button>
+                        <button type="button" class="chat-action-btn secondary" data-bot-topic="billing">GCash &amp; Billing</button>
+                    </div>`;
+            }
+
+            function buildApplyReply() {
+                return `<div class="chat-rich-title">How to Subscribe (2 Easy Steps)</div>
+                    <ol class="chat-rich-list">
+                        <li>Click <strong>Apply Now</strong> on any plan and submit your contact details &amp; address.</li>
+                        <li>Once Admin approves your plan, check your <strong>Gmail</strong> link to upload your Valid ID &amp; set your portal password.</li>
+                        <li>A field technician is dispatched to install &amp; activate your connection.</li>
+                    </ol>
+                    <div class="chat-actions">
+                        <button type="button" class="chat-action-btn" data-bot-action="apply">Open Application Form &rarr;</button>
+                        <button type="button" class="chat-action-btn secondary" data-bot-topic="pricing">Compare Plans</button>
+                    </div>`;
+            }
+
+            function buildBillingReply() {
+                return `<div class="chat-rich-title">GCash Payments, Due Dates &amp; Receipts</div>
+                    <ul class="chat-rich-list">
+                        <li><strong>Pay via GCash:</strong> Log in to your Client Portal &rarr; Billing/Payments to pay online or upload your GCash receipt proof.</li>
+                        <li><strong>Advance Payment:</strong> You can pay upcoming months early directly in Billing.</li>
+                        <li><strong>Reminders &amp; Penalties:</strong> Automatic Gmail reminders arrive 3 days before due date. Overdue bills incur late penalty fees, and accounts unpaid after 7 days face disconnection.</li>
+                        <li><strong>Receipts:</strong> Every settled month has a detailed 1-page printable Official Receipt &amp; Statement.</li>
+                    </ul>
+                    <div class="chat-actions">
+                        <button type="button" class="chat-action-btn" data-bot-action="login">Open Client Portal &rarr;</button>
+                        <button type="button" class="chat-action-btn secondary" data-bot-topic="escalate">Billing Question</button>
+                    </div>`;
+            }
+
+            function buildTroubleshootMenu() {
+                return `<div class="chat-rich-title">Quick Connection Troubleshooting</div>
+                    <div style="color:#cbd5e1;font-size:.8rem;">Pick the symptom you are seeing for step-by-step fixes:</div>
+                    <div class="chat-actions">
+                        <button type="button" class="chat-action-btn" data-bot-topic="los">Red LOS Light</button>
+                        <button type="button" class="chat-action-btn" data-bot-topic="slow">Slow Speed / Lag</button>
+                        <button type="button" class="chat-action-btn" data-bot-topic="offline">No Internet / Wi-Fi</button>
+                        <button type="button" class="chat-action-btn secondary" data-bot-topic="disconnected">Account Disconnected</button>
+                    </div>`;
+            }
+
+            function buildLosReply() {
+                return `<div class="chat-rich-title">Red LOS Blinking / No Optical Signal</div>
+                    <ol class="chat-rich-list">
+                        <li>Check the thin fiber patch cord connected underneath/behind your modem &mdash; ensure it is plugged in firmly and not sharply bent.</li>
+                        <li>Unplug the modem power adapter for <strong>30 seconds</strong>, then plug it back in and wait 2 minutes.</li>
+                        <li>If the <strong>LOS red light</strong> keeps blinking, there may be a line break outside. Log in to submit a Support Ticket or send us a message below.</li>
+                    </ol>
+                    <div class="chat-actions">
+                        <button type="button" class="chat-action-btn" data-bot-action="login">Log In &amp; File Ticket &rarr;</button>
+                        <button type="button" class="chat-action-btn secondary" data-bot-topic="escalate">Message Admin Now</button>
+                    </div>`;
+            }
+
+            function buildSlowReply() {
+                return `<div class="chat-rich-title">Fixing Slow Internet / High Ping</div>
+                    <ol class="chat-rich-list">
+                        <li>Restart your router/modem for 30 seconds to refresh the channel.</li>
+                        <li>Move closer to the router or switch to the <strong>5 GHz</strong> Wi-Fi band if available.</li>
+                        <li>Pause heavy downloads/updates on other devices and re-test.</li>
+                        <li>Still slow? Send a Support Ticket so a technician can inspect your signal reading (dBm).</li>
+                    </ol>
+                    <div class="chat-actions">
+                        <button type="button" class="chat-action-btn" data-bot-action="login">Submit Ticket &rarr;</button>
+                        <button type="button" class="chat-action-btn secondary" data-bot-topic="pricing">Check Higher Plans</button>
+                    </div>`;
+            }
+
+            function buildOfflineReply() {
+                return `<div class="chat-rich-title">Connected to Wi-Fi, No Internet</div>
+                    <ol class="chat-rich-list">
+                        <li>Confirm the <strong>PON / Internet</strong> light on your modem is steady green.</li>
+                        <li>Power cycle the modem (unplug 30 seconds, replug).</li>
+                        <li>Check your Client Portal Billing tab to make sure no invoice is 7+ days overdue.</li>
+                    </ol>
+                    <div class="chat-actions">
+                        <button type="button" class="chat-action-btn" data-bot-action="login">Check Account Status &rarr;</button>
+                        <button type="button" class="chat-action-btn secondary" data-bot-topic="escalate">Message Support Team</button>
+                    </div>`;
+            }
+
+            function buildDisconnectedReply() {
+                return `<div class="chat-rich-title">Disconnected / Inactive Account</div>
+                    <div style="color:#cbd5e1;font-size:.8rem;">If your line was disconnected after a 7-day overdue notice, settle your unpaid invoice via GCash in your Client Portal and message Admin for immediate reconnection dispatch.</div>
+                    <div class="chat-actions">
+                        <button type="button" class="chat-action-btn" data-bot-action="login">Sign In &amp; Pay Balance &rarr;</button>
+                        <button type="button" class="chat-action-btn secondary" data-bot-topic="escalate">Notify Admin Team</button>
+                    </div>`;
+            }
+
+            function buildPortalReply() {
+                return `<div class="chat-rich-title">Client Portal Features &amp; Login</div>
+                    <ul class="chat-rich-list">
+                        <li>View monthly bills grouped by year &amp; print 1-page Official Receipts.</li>
+                        <li>Pay active or advance months directly via <strong>GCash</strong>.</li>
+                        <li>Create support tickets &amp; view technician completion proof photos.</li>
+                    </ul>
+                    <div class="chat-actions">
+                        <button type="button" class="chat-action-btn" data-bot-action="login">Open Sign In Modal &rarr;</button>
+                        <button type="button" class="chat-action-btn secondary" data-bot-topic="escalate">Forgot / Need Help</button>
+                    </div>`;
+            }
+
+            function buildInstallReply() {
+                return `<div class="chat-rich-title">Installation Schedule &amp; Coverage</div>
+                    <div style="color:#cbd5e1;font-size:.8rem;">After your application and Valid ID verification are approved, our dispatch team assigns a technician right away &mdash; most installations finish within <strong>1&ndash;3 business days</strong> depending on your barangay NAP box slot availability.</div>
+                    <div class="chat-actions">
+                        <button type="button" class="chat-action-btn" data-bot-action="apply">Apply Now &rarr;</button>
+                        <button type="button" class="chat-action-btn secondary" data-bot-topic="escalate">Check My Area</button>
+                    </div>`;
+            }
+
+            function getCurrentCsrfToken() {
+                return document.querySelector('meta[name="csrf-token"]')?.content || CHAT_META.csrfToken || '';
+            }
+
+            async function refreshCsrfToken() {
+                try {
+                    const r = await fetch(CHAT_META.csrfRefreshUrl, {
+                        method: 'GET',
+                        credentials: 'same-origin',
+                        headers: { 'Accept': 'application/json' },
+                    });
+                    if (!r.ok) return getCurrentCsrfToken();
+                    const d = await r.json();
+                    if (d && d.token) {
+                        const meta = document.querySelector('meta[name="csrf-token"]');
+                        if (meta) meta.setAttribute('content', d.token);
+                        CHAT_META.csrfToken = d.token;
+                        return d.token;
+                    }
+                } catch (e) {}
+                return getCurrentCsrfToken();
+            }
+
+            function buildEscalateReply() {
+                const formId = 'chat-esc-' + Date.now();
+                return `<div class="chat-rich-title">Direct Support &amp; Contact Team</div>
+                    <div style="color:#cbd5e1;font-size:.78rem;">Need a human right away? Call <strong>${esc(CHAT_META.phone)}</strong>, email <strong>${esc(CHAT_META.email)}</strong>, or send a direct note below:</div>
+                    <form class="chat-inline-form" id="${formId}" data-chat-contact-form="1">
+                        <input type="hidden" name="_token" value="${esc(getCurrentCsrfToken())}" />
+                        <input type="text" name="name" class="chat-inline-input" placeholder="Your Full Name" required />
+                        <input type="email" name="email" class="chat-inline-input" placeholder="Your Gmail / Email Address" required />
+                        <textarea name="message" rows="2" class="chat-inline-input" placeholder="Describe your area, plan, or issue..." required></textarea>
+                        <button type="submit" class="chat-inline-submit">Send Message to Admin Team</button>
+                    </form>`;
+            }
+
+            function resolveBotHtml(raw) {
+                const t = (raw || '').toLowerCase().trim();
                 if (!t) {
-                    return 'Welcome. Please describe your concern so we can assist you right away.';
+                    return `Please tell me what you need help with, or click one of the quick buttons above.`;
                 }
-
-                // Pricing / plans
-                if (t.includes('plan') || t.includes('pricing') || t.includes('cost') || t.includes('monthly') || t.includes('price')) {
-                    return 'You can review our available plans above. If you tell me your typical usage (streaming, gaming, work, or number of users), I will recommend the best option.';
+                if (t === 'pricing' || t.includes('plan') || t.includes('price') || t.includes('cost') || t.includes('mbps') || t.includes('rate') || t.includes('monthly') || t.includes('upgrade')) {
+                    return buildPlansReply();
                 }
-
-                // Apply / sign up
-                if (t.includes('apply') || t.includes('signup') || t.includes('sign up') || t.includes('start') || t.includes('registration') || t.includes('enroll')) {
-                    return 'To apply, please click “Apply Now” on your preferred plan, complete the application form, and submit it. After review, we will notify you once it is approved.';
+                if (t === 'apply' || t.includes('apply') || t.includes('sign up') || t.includes('signup') || t.includes('register') || t.includes('enroll') || t.includes('valid id') || t.includes('requirement')) {
+                    return buildApplyReply();
                 }
-
-                // Installation
-                if (t.includes('installation') || t.includes('install') || t.includes('how long') || t.includes('多久') || t.includes('time') || t.includes('when')) {
-                    return 'Installation timelines depend on your area and availability. In most cases, setup is completed within a few days after approval. If you share your location/area, I will guide you on what to expect.';
+                if (t === 'installation' || t.includes('install') || t.includes('how long') || t.includes('schedule') || t.includes('coverage') || t.includes('area')) {
+                    return buildInstallReply();
                 }
-
-                // Support / troubleshooting
-                if (t.includes('support') || t.includes('help') || t.includes('problem') || t.includes('issue') || t.includes('internet') || t.includes('down') || t.includes('not working')) {
-                    return 'I’m sorry you’re experiencing difficulties. Please describe what is happening (e.g., no connection, slow speed, Wi‑Fi not working). If you know your plan name, include it as well so we can escalate faster.';
+                if (t === 'billing' || t.includes('gcash') || t.includes('pay') || t.includes('bill') || t.includes('invoice') || t.includes('receipt') || t.includes('penalty') || t.includes('due') || t.includes('advance')) {
+                    return buildBillingReply();
                 }
-
-                // Fallback: structured help
-                return 'Thank you for reaching out. To help you faster, please share: (1) what you need, (2) your plan name (if you have one), and (3) your area/location.';
+                if (t === 'los' || t.includes('los') || t.includes('red light') || t.includes('blinking')) {
+                    return buildLosReply();
+                }
+                if (t === 'slow' || t.includes('slow') || t.includes('lag') || t.includes('ping') || t.includes('buffering')) {
+                    return buildSlowReply();
+                }
+                if (t === 'offline' || t.includes('no internet') || t.includes('down') || t.includes('not working') || t.includes('no connection') || t.includes('wifi')) {
+                    return buildOfflineReply();
+                }
+                if (t === 'disconnected' || t.includes('disconnect') || t.includes('deactivat') || t.includes('suspend') || t.includes('reconnect')) {
+                    return buildDisconnectedReply();
+                }
+                if (t === 'troubleshoot' || t.includes('troubleshoot') || t.includes('problem') || t.includes('issue') || t.includes('fix') || t.includes('broken')) {
+                    return buildTroubleshootMenu();
+                }
+                if (t === 'portal' || t.includes('login') || t.includes('portal') || t.includes('password') || t.includes('account')) {
+                    return buildPortalReply();
+                }
+                if (t === 'escalate' || t.includes('admin') || t.includes('agent') || t.includes('human') || t.includes('contact') || t.includes('message') || t.includes('talk') || t.includes('call') || t.includes('phone') || t.includes('email')) {
+                    return buildEscalateReply();
+                }
+                return `<div class="chat-rich-title">How can ${esc(CHAT_META.appName)} help?</div>
+                    <div style="color:#cbd5e1;font-size:.8rem;">Try asking about <strong>plans &amp; rates</strong>, <strong>how to apply</strong>, <strong>GCash payments</strong>, <strong>Red LOS / slow Wi-Fi</strong>, or tap an option below:</div>
+                    <div class="chat-actions">
+                        <button type="button" class="chat-action-btn" data-bot-topic="pricing">Plans &amp; Rates</button>
+                        <button type="button" class="chat-action-btn" data-bot-topic="billing">GCash / Billing</button>
+                        <button type="button" class="chat-action-btn" data-bot-topic="troubleshoot">Fix Connection</button>
+                        <button type="button" class="chat-action-btn secondary" data-bot-topic="escalate">Message Admin</button>
+                    </div>`;
             }
 
+            function replyWithTyping(queryOrTopic) {
+                const typingRow = document.createElement('div');
+                typingRow.className = 'chat-row bot';
+                typingRow.innerHTML = `<div class="chat-typing"><span></span><span></span><span></span></div>`;
+                messages.appendChild(typingRow);
+                scrollChatBottom();
+
+                setTimeout(() => {
+                    typingRow.remove();
+                    addBotHtml(resolveBotHtml(queryOrTopic));
+                }, 220);
+            }
+
+            function renderWelcome() {
+                messages.innerHTML = '';
+                addBotHtml(`<div class="chat-rich-title">Hi there! Welcome to ${esc(CHAT_META.appName)} Support</div>
+                    <div style="color:#cbd5e1;font-size:.81rem;">I can show real plan prices, guide your application, help with GCash billing, troubleshoot Red LOS / slow speed, or send a direct note to our Admin team.</div>
+                    <div class="chat-actions">
+                        <button type="button" class="chat-action-btn" data-bot-topic="pricing">View Plans</button>
+                        <button type="button" class="chat-action-btn" data-bot-topic="troubleshoot">Troubleshoot</button>
+                        <button type="button" class="chat-action-btn secondary" data-bot-topic="escalate">Message Admin</button>
+                    </div>`);
+            }
+
+            renderWelcome();
 
             function setOpen(open){
                 if (open) {
                     panel.classList.add('open');
                     fab.setAttribute('aria-expanded','true');
-                    setTimeout(()=> input && input.focus(), 0);
+                    if (fabBadge) fabBadge.classList.add('hidden');
+                    setTimeout(()=> input && input.focus(), 60);
                 } else {
                     panel.classList.remove('open');
                     fab.setAttribute('aria-expanded','false');
                 }
             }
 
-            fab?.addEventListener('click', ()=> setOpen(true));
+            fab?.addEventListener('click', ()=> setOpen(!panel.classList.contains('open')));
             closeBtn?.addEventListener('click', ()=> setOpen(false));
+            resetBtn?.addEventListener('click', ()=> renderWelcome());
             document.addEventListener('keydown', (e)=> { if (e.key === 'Escape') setOpen(false); });
 
             quick?.addEventListener('click', (e)=>{
                 const chip = e.target.closest('.chat-chip');
                 if (!chip) return;
-                const text = chip.getAttribute('data-chat') || chip.textContent;
-                addMsg(text, 'user');
-                addMsg(botReply(text), 'bot');
+                const topic = chip.getAttribute('data-chat') || chip.textContent;
+                addUserMsg(chip.textContent.trim());
+                replyWithTyping(topic);
+            });
+
+            messages?.addEventListener('click', (e)=>{
+                const applyPlanBtn = e.target.closest('[data-apply-plan]');
+                if (applyPlanBtn) {
+                    const planName = applyPlanBtn.getAttribute('data-apply-plan') || '';
+                    setOpen(false);
+                    if (typeof handleSubscribe === 'function') handleSubscribe(planName);
+                    return;
+                }
+                const actionBtn = e.target.closest('[data-bot-action]');
+                if (actionBtn) {
+                    const act = actionBtn.getAttribute('data-bot-action');
+                    setOpen(false);
+                    if (act === 'login' && typeof openModal === 'function') openModal('login');
+                    if (act === 'apply' && typeof handleSubscribe === 'function') handleSubscribe('');
+                    return;
+                }
+                const topicBtn = e.target.closest('[data-bot-topic]');
+                if (topicBtn) {
+                    const topic = topicBtn.getAttribute('data-bot-topic');
+                    addUserMsg(topicBtn.textContent.trim());
+                    replyWithTyping(topic);
+                }
+            });
+
+            messages?.addEventListener('submit', async (e)=>{
+                const form = e.target.closest('[data-chat-contact-form]');
+                if (!form) return;
+                e.preventDefault();
+                const submitBtn = form.querySelector('button[type="submit"]');
+                const formData = new FormData(form);
+                if (submitBtn) {
+                    submitBtn.disabled = true;
+                    submitBtn.textContent = 'Sending...';
+                }
+                try {
+                    const postContact = async (token) => {
+                        formData.set('_token', token);
+                        return fetch(CHAT_META.contactUrl, {
+                            method: 'POST',
+                            credentials: 'same-origin',
+                            headers: {
+                                'X-CSRF-TOKEN': token,
+                                'Accept': 'application/json',
+                            },
+                            body: formData,
+                        });
+                    };
+
+                    let token = getCurrentCsrfToken();
+                    let res = await postContact(token);
+                    if (res.status === 419) {
+                        token = await refreshCsrfToken();
+                        res = await postContact(token);
+                    }
+                    const data = await res.json();
+                    if (res.ok && data.success) {
+                        form.innerHTML = `<div style="padding:.55rem .7rem;border-radius:10px;background:rgba(5,150,105,.22);border:1px solid rgba(52,211,153,.4);color:#a7f3d0;font-size:.78rem;font-weight:700;">&#10003; ${esc(data.message)}</div>`;
+                    } else {
+                        const errMsg = data?.message || 'Unable to send right now. Please check your email and try again.';
+                        addBotHtml(`<div style="color:#fecaca;font-size:.8rem;">${esc(errMsg)}</div>`);
+                        if (submitBtn) {
+                            submitBtn.disabled = false;
+                            submitBtn.textContent = 'Send Message to Admin Team';
+                        }
+                    }
+                } catch (err) {
+                    addBotHtml(`<div style="color:#fecaca;font-size:.8rem;">Connection error while sending message. You can also reach us at ${esc(CHAT_META.phone)}.</div>`);
+                    if (submitBtn) {
+                        submitBtn.disabled = false;
+                        submitBtn.textContent = 'Send Message to Admin Team';
+                    }
+                }
             });
 
             function send(){
@@ -2428,19 +3023,16 @@
                 const text = input.value.trim();
                 if (!text) return;
                 input.value = '';
-                addMsg(text, 'user');
-                const reply = botReply(text);
-                addMsg(reply, 'bot');
+                addUserMsg(text);
+                replyWithTyping(text);
             }
 
             sendBtn?.addEventListener('click', send);
             input?.addEventListener('keydown', (e)=>{ if (e.key === 'Enter') send(); });
 
-            // Expose minimal hooks for contact form (no-op)
             window.__chatWidget = {
                 _handleContactSent: function(){
-                    // Optional: show a confirmation hint in chat.
-                    addMsg('Got it—our team will reach out soon. How else can we help?', 'bot');
+                    addBotHtml('<div class="chat-rich-title">Message Received!</div><div style="color:#cbd5e1;font-size:.8rem;">Our Admin team received your inquiry and will reply within 24 hours. How else can we assist you?</div>');
                     setOpen(true);
                 }
             };
@@ -2503,30 +3095,32 @@
             el.addEventListener('mouseleave', hideTooltip);
         });
 
-        /* ===================== CURSOR ===================== */
-        const dot  = document.getElementById('cursorDot');
-        const ring = document.getElementById('cursorRing');
-        let mx = 0, my = 0, rx = 0, ry = 0;
+        /* ===================== SUBTLE CURSOR SPOTLIGHT GLOW ===================== */
+        const cursorGlow = document.getElementById('cursorGlow');
+        let mx = 0, my = 0, gx = 0, gy = 0;
 
-        document.addEventListener('mousemove', e => {
-            mx = e.clientX; my = e.clientY;
-            dot.style.left  = mx + 'px';
-            dot.style.top   = my + 'px';
-        });
+        if (cursorGlow) {
+            document.addEventListener('mousemove', e => {
+                mx = e.clientX;
+                my = e.clientY;
+                cursorGlow.classList.add('active');
+            });
+            document.addEventListener('mouseleave', () => cursorGlow.classList.remove('active'));
 
-        function animateCursor() {
-            rx += (mx - rx) * 0.13;
-            ry += (my - ry) * 0.13;
-            ring.style.left = rx + 'px';
-            ring.style.top  = ry + 'px';
-            requestAnimationFrame(animateCursor);
+            function animateGlow() {
+                gx += (mx - gx) * 0.2;
+                gy += (my - gy) * 0.2;
+                cursorGlow.style.left = gx + 'px';
+                cursorGlow.style.top = gy + 'px';
+                requestAnimationFrame(animateGlow);
+            }
+            animateGlow();
+
+            document.querySelectorAll('a, button, .plan-card, .feature-card, .social-btn, .chat-chip, .chat-action-btn').forEach(el => {
+                el.addEventListener('mouseenter', () => cursorGlow.classList.add('hover'));
+                el.addEventListener('mouseleave', () => cursorGlow.classList.remove('hover'));
+            });
         }
-        animateCursor();
-
-        document.querySelectorAll('a, button, input, textarea, .plan-card, .feature-card, .social-btn').forEach(el => {
-            el.addEventListener('mouseenter', () => ring.classList.add('hover'));
-            el.addEventListener('mouseleave', () => ring.classList.remove('hover'));
-        });
 
         /* ===================== PARTICLE CANVAS ===================== */
         const canvas = document.getElementById('particle-canvas');
@@ -3061,16 +3655,30 @@ function pinMyLocation(auto = false) {
             btn.style.opacity = '.7';
             btn.disabled = true;
 
-            fetch('{{ route("contact.store") }}', {
+            const getPageCsrf = () => document.querySelector('meta[name="csrf-token"]')?.content || '{{ csrf_token() }}';
+            const sendContactPayload = async (token) => fetch('{{ route("contact.store") }}', {
                 method: 'POST',
+                credentials: 'same-origin',
                 headers: {
                     'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                    'X-CSRF-TOKEN': token,
                     'Accept': 'application/json'
                 },
                 body: JSON.stringify({ name, email, message })
-            })
-            .then(r => r.json())
+            });
+
+            (async () => {
+                let res = await sendContactPayload(getPageCsrf());
+                if (res.status === 419) {
+                    const tokRes = await fetch('{{ route("csrf.token") }}', { credentials: 'same-origin', headers: { 'Accept': 'application/json' } });
+                    const tokJson = tokRes.ok ? await tokRes.json() : null;
+                    if (tokJson && tokJson.token) {
+                        document.querySelector('meta[name="csrf-token"]')?.setAttribute('content', tokJson.token);
+                        res = await sendContactPayload(tokJson.token);
+                    }
+                }
+                return res.json();
+            })()
             .then(data => {
                 if (data.success) {
                     btn.textContent = '✓ Message Sent!';

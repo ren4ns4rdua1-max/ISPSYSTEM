@@ -87,7 +87,7 @@ class UserController extends Controller
         $request->validate([
             'name'  => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'email', 'max:255', 'unique:'.User::class.',email,'.$user->id],
-            'role'  => ['sometimes', 'in:admin,technician'],
+            'role'  => ['sometimes', 'in:admin,technician,client'],
             'photo' => ['nullable', 'image', 'mimes:jpeg,png,jpg,gif', 'max:2048'],
 
             // Change Password (optional)
@@ -142,6 +142,32 @@ class UserController extends Controller
         }
 
         return redirect()->route('users.index')->with('success', 'User updated successfully.');
+    }
+
+    /**
+     * Admin: quickly change any user's password (admin, technician, or client) from User Management.
+     */
+    public function updatePassword(Request $request, User $user): RedirectResponse
+    {
+        $rules = [
+            'password' => ['required', 'string', 'min:8', 'max:255'],
+        ];
+        if ($request->has('password_confirmation')) {
+            $rules['password'][] = 'confirmed';
+        }
+        $validated = $request->validate($rules);
+
+        $user->update([
+            'password' => Hash::make($validated['password']),
+            'email_verified_at' => $user->email_verified_at ?? now(),
+        ]);
+
+        $client = $user->clientProfile()->first();
+        if ($client && \Illuminate\Support\Facades\Schema::hasColumn('clients', 'portal_temp_password')) {
+            $client->update(['portal_temp_password' => $validated['password']]);
+        }
+
+        return redirect()->back()->with('success', "Password updated successfully for {$user->name}.");
     }
 
     public function destroy(User $user): RedirectResponse

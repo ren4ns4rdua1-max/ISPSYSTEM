@@ -170,6 +170,68 @@ $technician = Technician::where('email_verification_token', rawurldecode($token)
     }
 
     /**
+     * Resolve or create the linked technician User record and update its password.
+     */
+    private function setTechnicianPassword(Technician $technician, string $plainPassword): ?User
+    {
+        $user = $technician->user_id ? User::find($technician->user_id) : null;
+
+        if (!$user && $technician->email) {
+            $existing = User::where('email', $technician->email)->first();
+            if ($existing) {
+                if ($existing->role !== 'technician') {
+                    return null;
+                }
+                $user = $existing;
+            }
+        }
+
+        if (!$user) {
+            $user = User::create([
+                'name'              => $technician->name,
+                'email'             => $technician->email,
+                'password'          => Hash::make($plainPassword),
+                'role'              => 'technician',
+                'photo'             => $technician->photo,
+                'email_verified_at' => now(),
+            ]);
+        } else {
+            $user->password = Hash::make($plainPassword);
+            if (!$user->email_verified_at) {
+                $user->email_verified_at = now();
+            }
+            $user->save();
+        }
+
+        if ($technician->user_id !== $user->id) {
+            $technician->update(['user_id' => $user->id]);
+        }
+
+        return $user;
+    }
+
+    /**
+     * Admin: change a technician's login password.
+     */
+    public function updatePassword(Request $request, Technician $technician): RedirectResponse
+    {
+        $rules = [
+            'password' => ['required', 'string', 'min:8', 'max:255'],
+        ];
+        if ($request->has('password_confirmation')) {
+            $rules['password'][] = 'confirmed';
+        }
+        $validated = $request->validate($rules);
+
+        $user = $this->setTechnicianPassword($technician, $validated['password']);
+        if (!$user) {
+            return redirect()->back()->with('error', "Email {$technician->email} belongs to a non-technician user account.");
+        }
+
+        return redirect()->back()->with('success', "Account password updated successfully for technician {$technician->name}.");
+    }
+
+    /**
      * Update the specified technician.
      */
     public function update(Request $request, Technician $technician): RedirectResponse
@@ -183,6 +245,7 @@ $technician = Technician::where('email_verification_token', rawurldecode($token)
             'status' => ['required', 'in:available,busy,offduty'],
             'notes' => ['nullable', 'string'],
             'photo' => ['nullable', 'image', 'mimes:jpeg,png,jpg,gif', 'max:2048'],
+            'password' => ['nullable', 'string', 'min:8', 'max:255', 'confirmed'],
         ]);
 
         if ($request->hasFile('photo')) {
@@ -190,7 +253,28 @@ $technician = Technician::where('email_verification_token', rawurldecode($token)
             $validated['photo'] = $request->file('photo')->store('technicians', 'public');
         }
 
+        $newPassword = $validated['password'] ?? null;
+        unset($validated['password']);
+
         $technician->update($validated);
+
+        if ($technician->user_id) {
+            $linkedUser = User::find($technician->user_id);
+            if ($linkedUser) {
+                $userData = ['name' => $technician->name];
+                if ($linkedUser->email !== $technician->email && !User::where('email', $technician->email)->where('id', '!=', $linkedUser->id)->exists()) {
+                    $userData['email'] = $technician->email;
+                }
+                if (isset($validated['photo'])) {
+                    $userData['photo'] = $validated['photo'];
+                }
+                $linkedUser->update($userData);
+            }
+        }
+
+        if (!empty($newPassword)) {
+            $this->setTechnicianPassword($technician, $newPassword);
+        }
 
         return redirect()->route('technicians.show', $technician->id)->with('success', 'Technician updated successfully.');
     }

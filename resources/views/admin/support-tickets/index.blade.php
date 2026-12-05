@@ -11,43 +11,9 @@
     <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&display=swap" rel="stylesheet">
     <meta name="csrf-token" content="{{ csrf_token() }}">
 
+    @include('partials.sidebar-styles')
+
     <style>
-        *, body { font-family: 'DM Sans', sans-serif; }
-        .font-display { font-family: 'Syne', sans-serif; }
-
-        body { overflow: hidden; height: 100vh; background: #f8fafc; }
-
-        #main-content {
-            margin-left: 260px;
-            width: calc(100% - 260px);
-            height: 100vh;
-            overflow: hidden;
-            display: flex;
-            flex-direction: column;
-        }
-
-        @media (max-width: 1023px) {
-            #main-content { margin-left: 0; width: 100%; }
-            .mobile-menu-btn { display: block !important; }
-        }
-
-        .topbar {
-            background: rgba(255,255,255,0.92);
-            backdrop-filter: blur(20px);
-            border-bottom: 1px solid rgba(0,0,0,0.05);
-            box-shadow: 0 2px 12px rgba(0,0,0,0.02);
-            flex-shrink: 0;
-        }
-
-        .main-scroll {
-            overflow-y: auto;
-            scrollbar-width: thin;
-        }
-        .main-scroll::-webkit-scrollbar { width: 6px; }
-        .main-scroll::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 10px; }
-        .main-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
-        .main-scroll::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
-
         .stat-box {
             background: white;
             border-radius: 16px;
@@ -63,26 +29,32 @@
             box-shadow: 0 2px 8px rgba(0,0,0,0.03);
         }
 
-        .btn-back {
-            display: inline-flex;
-            align-items: center;
-            gap: 8px;
-            padding: 12px 20px;
-            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
-            color: white;
-            border-radius: 12px;
-            font-weight: 700;
-            font-size: 13px;
-            text-decoration: none;
-            transition: all 0.3s ease;
-            margin-bottom: 24px;
-        }
-        .btn-back:hover { transform: translateX(-4px); box-shadow: 0 8px 16px rgba(15, 23, 42, 0.3); }
+        .badge-open { background: #fef3c7; color: #92400e; }
+        .badge-in_progress { background: #eff6ff; color: #1e3a8a; }
+        .badge-resolved { background: #ecfdf7; color: #065f46; }
+        .badge-closed { background: #f3f4f6; color: #4b5563; }
+
+        .priority-low { background: #d1fae5; color: #065f46; }
+        .priority-medium { background: #fef3c7; color: #92400e; }
+        .priority-high { background: #fee2e2; color: #991b1b; }
 
         .table-row:hover { background: #f9fafb; }
     </style>
 </head>
 <body class="bg-slate-100">
+
+<!-- Mobile Menu Button -->
+<div class="mobile-menu-btn">
+    <button onclick="toggleMobileSidebar()"
+            class="p-2.5 rounded-xl bg-white shadow-lg text-gray-600 hover:bg-gray-50 transition-colors">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/>
+        </svg>
+    </button>
+</div>
+
+<!-- Mobile Overlay -->
+<div id="mobile-overlay" class="fixed inset-0 bg-black bg-opacity-50 z-40 hidden lg:hidden" onclick="closeMobileSidebar()"></div>
 
 @include('partials.sidebar')
 
@@ -110,6 +82,17 @@
     </header>
 
     <main class="flex-1 main-scroll p-6 space-y-5">
+
+        @if(session('success'))
+            <div class="flex items-center gap-3 px-5 py-4 rounded-xl border bg-emerald-50 border-emerald-200">
+                <p class="text-emerald-800 text-sm font-semibold">{{ session('success') }}</p>
+            </div>
+        @endif
+        @if(session('error'))
+            <div class="flex items-center gap-3 px-5 py-4 rounded-xl border bg-red-50 border-red-200">
+                <p class="text-red-800 text-sm font-semibold">{{ session('error') }}</p>
+            </div>
+        @endif
 
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
             <div class="stat-box p-6">
@@ -172,7 +155,7 @@
                         <label class="block text-sm font-bold text-gray-700 mb-2">Technician</label>
                         <select name="technician_id" class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition">
                             <option value="">All Technicians</option>
-                            <option value="">Unassigned</option>
+                            <option value="unassigned" {{ request('technician_id') === 'unassigned' ? 'selected' : '' }}>Unassigned</option>
                             @foreach($technicians as $tech)
                                 <option value="{{ $tech->id }}" {{ request('technician_id') == $tech->id ? 'selected' : '' }}>{{ $tech->name }}</option>
                             @endforeach
@@ -217,8 +200,13 @@
                             @foreach($tickets as $ticket)
                                 <tr class="table-row hover:bg-gray-50">
                                     <td class="px-6 py-4"><span class="font-bold text-gray-900">#{{ $ticket->id }}</span></td>
-                                    <td class="px-6 py-4 text-gray-900">{{ $ticket->client->name }}</td>
-                                    <td class="px-6 py-4 text-gray-700">{{ Str::limit($ticket->subject, 30) }}</td>
+                                    <td class="px-6 py-4 text-gray-900">{{ $ticket->client?->name ?? 'Unknown Client' }}</td>
+                                    <td class="px-6 py-4 text-gray-700">
+                                        {{ Str::limit($ticket->subject, 30) }}
+                                        @if($ticket->proof_photo)
+                                            <span class="ml-1 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700">📷 Proof</span>
+                                        @endif
+                                    </td>
                                     <td class="px-6 py-4">
                                         @if($ticket->technician)
                                             <span class="text-gray-900 font-medium">{{ $ticket->technician->name }}</span>
@@ -236,10 +224,15 @@
                                             {{ ucfirst(str_replace('_', ' ', $ticket->status)) }}
                                         </span>
                                     </td>
-                                    <td class="px-6 py-4 text-right">
-                                        <a href="{{ route('admin.support-tickets.show', $ticket) }}" class="inline-flex items-center gap-1 px-3 py-2 bg-blue-100 text-blue-700 rounded-lg font-bold hover:bg-blue-200 transition-all text-sm">
+                                    <td class="px-6 py-4 text-right space-x-1 whitespace-nowrap">
+                                        <button type="button"
+                                                onclick="openAssignTicketModal({{ $ticket->id }}, '{{ addslashes($ticket->subject) }}', '{{ $ticket->technician_id ?? '' }}')"
+                                                class="inline-flex items-center gap-1 px-3 py-2 bg-orange-100 text-orange-700 rounded-lg font-bold hover:bg-orange-200 transition-all text-xs">
+                                            {{ $ticket->technician ? 'Reassign' : 'Assign Tech' }}
+                                        </button>
+                                        <a href="{{ route('admin.support-tickets.show', $ticket) }}" class="inline-flex items-center gap-1 px-3 py-2 bg-blue-100 text-blue-700 rounded-lg font-bold hover:bg-blue-200 transition-all text-xs">
                                             View
-                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
                                             </svg>
                                         </a>
@@ -263,6 +256,54 @@
 
     </main>
 </div>
+
+<!-- Assign Technician Modal -->
+<div id="assign-ticket-modal" class="fixed inset-0 z-50 hidden items-center justify-center" style="background:rgba(0,0,0,0.6);backdrop-filter:blur(4px);" onclick="if(event.target===this)closeAssignTicketModal()">
+    <div class="bg-white rounded-2xl shadow-2xl p-6 mx-4 w-full max-w-md">
+        <div class="flex items-start justify-between mb-4">
+            <div>
+                <h3 class="font-display font-bold text-gray-900 text-lg">Assign Technician to Ticket</h3>
+                <p id="assign-ticket-subtitle" class="text-xs text-gray-500 mt-0.5"></p>
+            </div>
+            <button type="button" onclick="closeAssignTicketModal()" class="text-gray-400 hover:text-gray-600 text-xl leading-none">&times;</button>
+        </div>
+        <form id="assign-ticket-form" method="POST" action="">
+            @csrf
+            <input type="hidden" name="redirect_to" value="index">
+            <div class="mb-4">
+                <label class="block text-xs font-bold text-gray-700 uppercase tracking-wide mb-2">Select Technician (Notified via Gmail &amp; Dashboard)</label>
+                <select id="assign-ticket-tech-select" name="technician_id" required class="w-full px-4 py-2.5 border border-gray-300 rounded-xl text-sm focus:ring-2 focus:ring-orange-500 focus:border-transparent outline-none">
+                    <option value="">-- Choose Technician --</option>
+                    @foreach($technicians as $tech)
+                        <option value="{{ $tech->id }}">{{ $tech->name }} ({{ ucfirst($tech->status) }}) — {{ $tech->email }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="flex gap-3">
+                <button type="button" onclick="closeAssignTicketModal()" class="flex-1 px-4 py-2.5 bg-gray-100 text-gray-700 font-semibold rounded-xl text-sm hover:bg-gray-200">Cancel</button>
+                <button type="submit" class="flex-1 px-4 py-2.5 text-white font-bold rounded-xl text-sm shadow-md" style="background:linear-gradient(135deg,#ea580c,#dc2626);">Assign &amp; Notify Gmail</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+    function openAssignTicketModal(ticketId, subject, currentTechId) {
+        const form = document.getElementById('assign-ticket-form');
+        form.action = `/admin/support-tickets/${ticketId}/assign`;
+        document.getElementById('assign-ticket-subtitle').textContent = `#${ticketId} — ${subject}`;
+        document.getElementById('assign-ticket-tech-select').value = currentTechId || '';
+        const modal = document.getElementById('assign-ticket-modal');
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+    }
+
+    function closeAssignTicketModal() {
+        const modal = document.getElementById('assign-ticket-modal');
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+    }
+</script>
 
 @include('partials.sidebar-js')
 </body>

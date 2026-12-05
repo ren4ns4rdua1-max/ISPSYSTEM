@@ -3,11 +3,15 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Mail\ClientTicketResolvedMail;
+use App\Mail\TechnicianTicketAssignedMail;
 use App\Models\SupportTicket;
 use App\Models\Technician;
 use App\Models\TechnicianNotification;
 use App\Models\Client;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 
 class SupportTicketController extends Controller
 {
@@ -27,17 +31,24 @@ class SupportTicketController extends Controller
 
         // Filter by technician
         if ($technician_id = $request->get('technician_id')) {
-            $query->where('technician_id', $technician_id);
+            if ($technician_id === 'unassigned') {
+                $query->whereNull('technician_id');
+            } else {
+                $query->where('technician_id', $technician_id);
+            }
         }
 
         // Search by client name or ticket subject
         if ($search = $request->get('search')) {
-            $query->whereHas('client', function ($q) use ($search) {
-                $q->where('name', 'like', "%{$search}%");
-            })->orWhere('subject', 'like', "%{$search}%");
+            $query->where(function ($sub) use ($search) {
+                $sub->where('subject', 'like', "%{$search}%")
+                    ->orWhereHas('client', function ($q) use ($search) {
+                        $q->where('name', 'like', "%{$search}%");
+                    });
+            });
         }
 
-        $tickets = $query->paginate(15);
+        $tickets = $query->paginate(15)->withQueryString();
         $technicians = Technician::orderBy('name')->get();
 
         // Statistics
@@ -55,7 +66,7 @@ class SupportTicketController extends Controller
 
     public function show(SupportTicket $ticket)
     {
-        $ticket->load('client', 'technician');
+        $ticket->load(['client.subscriptionRate', 'technician']);
         $technicians = Technician::orderBy('name')->get();
 
         return view('admin.support-tickets.show', compact('ticket', 'technicians'));
@@ -67,17 +78,43 @@ class SupportTicketController extends Controller
             'technician_id' => ['required', 'exists:technicians,id'],
         ]);
 
+        $newStatus = in_array($ticket->status, ['resolved', 'closed'], true) ? 'open' : $ticket->status;
+
         $ticket->update([
             'technician_id' => $request->technician_id,
             'assigned_at' => now(),
-            'status' => 'open',
+            'status' => $newStatus ?: 'open',
         ]);
 
-        if ($technician = Technician::find($request->technician_id)) {
+        $ticket->load(['client', 'technician']);
+        $technician = $ticket->technician ?? Technician::find($request->technician_id);
+        $emailSent = false;
+
+        if ($technician) {
             TechnicianNotification::notifyTicketAssigned($technician, $ticket);
+
+            if ($technician->email) {
+                try {
+                    Mail::to(trim((string) $technician->email))
+                        ->send(new TechnicianTicketAssignedMail($technician, $ticket));
+                    $emailSent = true;
+                } catch (\Throwable $e) {
+                    Log::error('Failed to send ticket assignment Gmail to technician: ' . $e->getMessage());
+                }
+            }
         }
 
-        return redirect()->route('admin.support-tickets.show', $ticket)->with('success', 'Ticket assigned to technician.');
+        $message = $technician
+            ? ($emailSent
+                ? "Ticket #{$ticket->id} assigned to {$technician->name} and notified via dashboard & Gmail."
+                : "Ticket #{$ticket->id} assigned to {$technician->name} (dashboard notification created; no technician email configured).")
+            : 'Ticket assigned to technician.';
+
+        if ($request->input('redirect_to') === 'index') {
+            return redirect()->route('admin.support-tickets.index')->with('success', $message);
+        }
+
+        return redirect()->route('admin.support-tickets.show', $ticket)->with('success', $message);
     }
 
     public function updateStatus(Request $request, SupportTicket $ticket)
@@ -94,15 +131,13 @@ class SupportTicketController extends Controller
             'closed_at' => $request->status === 'closed' ? now() : $ticket->closed_at,
         ]);
 
-        // When admin marks it resolved/closed, notify client (optional email already exists for technician resolved)
-        // You requested: if technician marks solve/complete, admin should show completed.
-        // So here we just ensure resolved/closed are reflected.
-        if ($request->status === 'resolved' && !$wasResolvedBefore && $ticket->client) {
-            // Admin can reuse the same mail as technician resolved.
+        if ($request->status === 'resolved' && !$wasResolvedBefore && $ticket->client?->email) {
+            $ticket->load(['client', 'technician']);
             try {
-                \Mail::to($ticket->client->email)->send(new \App\Mail\ClientTicketResolvedMail($ticket->client, $ticket));
-            } catch (\Exception $e) {
-                \Log::error('Failed to send admin resolved ticket mail: ' . $e->getMessage());
+                Mail::to(trim((string) $ticket->client->email))
+                    ->send(new ClientTicketResolvedMail($ticket->client, $ticket));
+            } catch (\Throwable $e) {
+                Log::error('Failed to send admin resolved ticket mail: ' . $e->getMessage());
             }
         }
 

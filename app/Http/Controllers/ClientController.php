@@ -24,35 +24,76 @@ use Illuminate\Support\Str;
 class ClientController extends Controller
 {
     /**
+     * Resolve or create the client portal User record and set its new password cleanly.
+     */
+    private function setClientPortalPassword(Client $client, string $plainPassword): ?User
+    {
+        $user = $client->client_user_id ? User::find($client->client_user_id) : null;
+
+        if (!$user && $client->email) {
+            $existing = User::where('email', $client->email)->first();
+            if ($existing) {
+                if ($existing->role !== 'client') {
+                    return null;
+                }
+                $user = $existing;
+            }
+        }
+
+        if (!$user) {
+            $user = User::create([
+                'name'              => $client->name,
+                'email'             => $client->email,
+                'role'              => 'client',
+                'password'          => \Illuminate\Support\Facades\Hash::make($plainPassword),
+                'email_verified_at' => now(),
+            ]);
+        } else {
+            $user->password = \Illuminate\Support\Facades\Hash::make($plainPassword);
+            if (!$user->email_verified_at) {
+                $user->email_verified_at = now();
+            }
+            $user->save();
+        }
+
+        $clientUpdates = [];
+        if ($client->client_user_id !== $user->id) {
+            $clientUpdates['client_user_id'] = $user->id;
+        }
+        if (\Illuminate\Support\Facades\Schema::hasColumn('clients', 'portal_temp_password')) {
+            $clientUpdates['portal_temp_password'] = $plainPassword;
+        }
+        if (\Illuminate\Support\Facades\Schema::hasColumn('clients', 'password_set_at') && !$client->password_set_at) {
+            $clientUpdates['password_set_at'] = now();
+        }
+        if (!empty($clientUpdates)) {
+            $client->update($clientUpdates);
+        }
+
+        return $user;
+    }
+
+    /**
      * Admin: update client portal password.
      * - updates users.password (hashed)
      * - updates clients.portal_temp_password (plain for admin display only)
      */
     public function updatePortalPassword(Request $request, Client $client): RedirectResponse
     {
-        $validated = $request->validate([
+        $rules = [
             'portal_password' => ['required', 'string', 'min:8', 'max:255'],
-        ]);
-
-        if (!$client->client_user_id) {
-            return redirect()->back()->with('error', 'Client portal account not found (client_user_id is missing).');
+        ];
+        if ($request->has('portal_password_confirmation')) {
+            $rules['portal_password'][] = 'confirmed';
         }
+        $validated = $request->validate($rules);
 
-        $tempPassword = $validated['portal_password'];
-
-        $user = User::find($client->client_user_id);
+        $user = $this->setClientPortalPassword($client, $validated['portal_password']);
         if (!$user) {
-            return redirect()->back()->with('error', 'Linked client user account not found.');
+            return redirect()->back()->with('error', "Email {$client->email} belongs to a non-client account. Please use a separate client email.");
         }
 
-        $user->password = \Illuminate\Support\Facades\Hash::make($tempPassword);
-        $user->save();
-
-if (\Illuminate\Support\Facades\Schema::hasColumn('clients', 'portal_temp_password')) {
-            $client->update(['portal_temp_password' => $tempPassword]);
-        }
-
-        return redirect()->back()->with('success', 'Portal password updated successfully.');
+        return redirect()->back()->with('success', "Portal password updated successfully for {$client->name}.");
     }
 
     /**
@@ -714,6 +755,7 @@ if (\Illuminate\Support\Facades\Schema::hasColumn('clients', 'portal_temp_passwo
             'status' => ['required', 'in:active,inactive,suspended,cancelled,pending_approval,pending_setup,pending_verification,pending_installation'],
             'notes' => ['nullable', 'string'],
             'photo' => ['nullable', 'image', 'mimes:jpeg,png,jpg,gif', 'max:2048'],
+            'portal_password' => ['nullable', 'string', 'min:8', 'max:255', 'confirmed'],
         ]);
 
         if ($request->hasFile('photo')) {
@@ -730,7 +772,25 @@ if (\Illuminate\Support\Facades\Schema::hasColumn('clients', 'portal_temp_passwo
             unset($validated['photo']);
         }
 
+        $portalPassword = $validated['portal_password'] ?? null;
+        unset($validated['portal_password']);
+
         $client->update($validated);
+
+        if ($client->client_user_id) {
+            $linkedUser = User::find($client->client_user_id);
+            if ($linkedUser && $linkedUser->role === 'client') {
+                $userUpdates = ['name' => $client->name];
+                if ($linkedUser->email !== $client->email && !User::where('email', $client->email)->where('id', '!=', $linkedUser->id)->exists()) {
+                    $userUpdates['email'] = $client->email;
+                }
+                $linkedUser->update($userUpdates);
+            }
+        }
+
+        if (!empty($portalPassword)) {
+            $this->setClientPortalPassword($client, $portalPassword);
+        }
 
         return redirect()->route('clients.index')->with('success', 'Client updated successfully.');
     }

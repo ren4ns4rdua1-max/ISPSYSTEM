@@ -4,12 +4,25 @@ namespace App\Http\Middleware;
 
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 
 class EnsureClientRole
 {
     public function handle(Request $request, Closure $next)
     {
         if (!auth()->check() || auth()->user()->role !== 'client') {
+            if ($request->isMethod('GET') && !$request->expectsJson() && $request->routeIs('portal.tickets.show')) {
+                if (Auth::check()) {
+                    Auth::logout();
+                    $request->session()->invalidate();
+                    $request->session()->regenerateToken();
+                }
+
+                redirect()->setIntendedUrl($request->fullUrl());
+
+                return redirect('/?login=1')->with('status', 'Please sign in with your client account to view your ticket and confirm resolution.');
+            }
+
             abort(403, 'Access denied.');
         }
 

@@ -570,6 +570,31 @@
                             @enderror
                         </div>
 
+                        <!-- Optional Portal Password Change -->
+                        <div class="md:col-span-2 p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+                            <div>
+                                <p class="text-xs font-bold text-gray-700 uppercase tracking-wider">Change Client Portal Password <span class="text-gray-400 normal-case font-normal">(Optional)</span></p>
+                                <p class="text-[11px] text-gray-500 mt-0.5">Leave blank to keep the client's current login password. Min 8 characters if changing.</p>
+                            </div>
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div>
+                                    <label for="portal_password" class="block text-xs font-semibold text-gray-600 mb-1">New Portal Password</label>
+                                    <input id="portal_password" name="portal_password" type="password" minlength="8" autocomplete="new-password"
+                                           placeholder="Enter new password"
+                                           class="form-input {{ $errors->has('portal_password') ? 'error' : '' }}" style="padding-left:0.9rem;"/>
+                                    @error('portal_password')
+                                        <p class="text-[11px] font-semibold text-red-600 mt-1">{{ $message }}</p>
+                                    @enderror
+                                </div>
+                                <div>
+                                    <label for="portal_password_confirmation" class="block text-xs font-semibold text-gray-600 mb-1">Confirm Portal Password</label>
+                                    <input id="portal_password_confirmation" name="portal_password_confirmation" type="password" minlength="8" autocomplete="new-password"
+                                           placeholder="Re-enter new password"
+                                           class="form-input" style="padding-left:0.9rem;"/>
+                                </div>
+                            </div>
+                        </div>
+
                         <!-- Notes (Full Width) -->
                         <div class="md:col-span-2 space-y-1.5">
                             <label for="notes" class="block text-xs font-bold text-gray-600 uppercase tracking-wider">Notes (Optional)</label>

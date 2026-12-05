@@ -19,6 +19,7 @@ class SupportTicket extends Model
         'assigned_at',
         'troubleshooting_notes',
         'solution',
+        'proof_photo',
         'resolved_at',
         'client_confirmed_at',
         'closed_at',

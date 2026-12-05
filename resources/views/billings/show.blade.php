@@ -207,6 +207,29 @@
         .action-btn:hover {
             transform: translateY(-2px);
         }
+
+        #invoice-print-area { display: none; }
+        @media print {
+            @page { margin: 8mm; }
+            * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+            html, body {
+                overflow: visible !important;
+                height: auto !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                background: #ffffff !important;
+            }
+            body > *:not(#invoice-print-area) {
+                display: none !important;
+            }
+            #invoice-print-area {
+                display: block !important;
+                position: static !important;
+                width: 100% !important;
+                break-inside: avoid;
+                page-break-inside: avoid;
+            }
+        }
     </style>
 </head>
 <body class="bg-slate-100">
@@ -251,6 +274,12 @@
                 </svg>
                 Back
             </a>
+            <button type="button" onclick="window.print()" class="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white rounded-xl shadow-md hover:shadow-lg transition-all" style="background:linear-gradient(135deg,#0f172a,#1e293b);">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/>
+                </svg>
+                Print Invoice / Statement
+            </button>
             <a href="{{ route('billings.edit', $billing->id) }}" class="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white rounded-xl shadow-md hover:shadow-lg transition-all" style="background:linear-gradient(135deg,#dc2626,#b91c1c);">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
@@ -609,6 +638,176 @@
     </div>
 </div>
 
+
+@php
+    $printClient = $billing->client;
+    $printAccountNo = $printClient ? str_pad($printClient->id, 6, '0', STR_PAD_LEFT) : 'N/A';
+    $printMonth = $billing->billing_date ? $billing->billing_date->format('F Y') : 'N/A';
+    $printPlan = $billing->subscriptionRate?->plan_name ?? ($printClient?->subscriptionRate?->plan_name ?? 'N/A');
+    $printSpeed = $billing->subscriptionRate?->speed ?? ($printClient?->subscriptionRate?->speed ?? '');
+    $printLatestPay = $billing->payments->where('approval_status', 'approved')->sortByDesc('payment_date')->first()
+        ?? $billing->payments->sortByDesc('id')->first();
+    $printMethod = $printLatestPay?->payment_method_label
+        ?? ($billing->payment_method ? ucwords(str_replace('_', ' ', $billing->payment_method)) : '');
+    $printReference = $printLatestPay?->payment_reference ?: ($billing->payment_reference ?? '');
+    $printReceiptNo = $printLatestPay?->receipt_number ?? '';
+    $printPaidDate = $billing->paid_date ? $billing->paid_date->format('F d, Y') : ($printLatestPay?->payment_date?->format('F d, Y') ?? '');
+    $isPrintPaid = $billing->status === 'paid';
+    $printStatusBg = $isPrintPaid ? '#dcfce7' : ($billing->status === 'overdue' ? '#fee2e2' : '#fef3c7');
+    $printStatusColor = $isPrintPaid ? '#059669' : ($billing->status === 'overdue' ? '#dc2626' : '#d97706');
+@endphp
+
+<!-- Printable Detailed Billing Invoice & Statement -->
+<div id="invoice-print-area">
+    <div style="font-family:'Segoe UI',Arial,sans-serif;max-width:740px;margin:0 auto;padding:12px 18px;color:#1e293b;break-inside:avoid;page-break-inside:avoid;">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:10px;">
+            <div>
+                <h1 style="font-size:20px;font-weight:800;color:#0f172a;margin:0 0 2px;">{{ config('app.name') }}</h1>
+                <p style="font-size:11px;color:#64748b;margin:0;">Internet Service Provider — Detailed Billing Invoice & Statement</p>
+                <p style="font-size:11px;color:#0f172a;font-weight:700;margin:3px 0 0;">Billing Month Covered: {{ $printMonth }}</p>
+            </div>
+            <div style="text-align:right;">
+                <div style="font-size:16px;font-weight:800;color:#dc2626;margin-bottom:2px;">BILLING INVOICE</div>
+                <div style="font-size:13px;font-weight:700;color:#0f172a;">{{ $billing->invoice_number }}</div>
+                <div style="display:inline-block;margin-top:4px;padding:3px 10px;border-radius:20px;font-size:10px;font-weight:700;background:{{ $printStatusBg }};color:{{ $printStatusColor }};">{{ $billing->status_color['label'] }}</div>
+            </div>
+        </div>
+
+        <div style="height:2px;background:linear-gradient(90deg,#dc2626,#f87171,transparent);margin-bottom:10px;border-radius:2px;"></div>
+
+        @if($isPrintPaid)
+            <div style="background:#f0fdf4;border:1px solid #86efac;border-radius:10px;padding:10px 14px;margin-bottom:10px;">
+                <p style="font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.1em;color:#047857;margin:0 0 3px;">Payment Confirmation Statement</p>
+                <p style="font-size:11.5px;line-height:1.45;color:#064e3b;margin:0;">
+                    This statement confirms that <strong>{{ $printClient->name ?? 'Client' }}</strong> (Account #{{ $printAccountNo }}) has <strong>successfully paid</strong> the internet subscription bill for the month of <strong>{{ $printMonth }}</strong> ({{ $printPlan }}{{ $printSpeed ? ' — ' . $printSpeed : '' }}, Invoice #{{ $billing->invoice_number }}) in the amount of <strong>₱{{ number_format($billing->total_amount, 2) }}</strong>@if($printMethod) via <strong>{{ $printMethod }}</strong>@endif @if($printPaidDate) on <strong>{{ $printPaidDate }}</strong>@endif.
+                </p>
+                @if($printReceiptNo || $printReference)
+                    <p style="font-size:10px;color:#047857;font-weight:700;margin:4px 0 0;">
+                        @if($printReceiptNo)Official Receipt #: {{ $printReceiptNo }}@endif
+                        @if($printReceiptNo && $printReference) | @endif
+                        @if($printReference)Reference #: {{ $printReference }}@endif
+                    </p>
+                @endif
+            </div>
+        @else
+            <div style="background:{{ $billing->status === 'overdue' ? '#fef2f2' : '#fffbeb' }};border:1px solid {{ $billing->status === 'overdue' ? '#fca5a5' : '#fde68a' }};border-radius:10px;padding:10px 14px;margin-bottom:10px;">
+                <p style="font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.1em;color:{{ $billing->status === 'overdue' ? '#b91c1c' : '#b45309' }};margin:0 0 3px;">Billing Statement Notice — {{ $billing->status_color['label'] }}</p>
+                <p style="font-size:11.5px;line-height:1.45;color:#1e293b;margin:0;">
+                    This billing statement is issued to <strong>{{ $printClient->name ?? 'Client' }}</strong> (Account #{{ $printAccountNo }}) for the billing month of <strong>{{ $printMonth }}</strong> ({{ $printPlan }}, Invoice #{{ $billing->invoice_number }}), with a total amount due of <strong>₱{{ number_format($billing->total_amount, 2) }}</strong> on or before <strong>{{ $billing->due_date->format('F d, Y') }}</strong>.
+                </p>
+            </div>
+        @endif
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:10px 14px;">
+            <div>
+                <p style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.1em;color:#64748b;margin:0 0 4px;">Subscriber Information</p>
+                <p style="font-size:12.5px;font-weight:700;color:#0f172a;margin:0 0 2px;">{{ $printClient->name ?? 'N/A' }}</p>
+                <p style="font-size:11px;color:#475569;margin:0 0 1px;"><strong>Account #:</strong> {{ $printAccountNo }}</p>
+                @if($printClient?->pppoe_name)<p style="font-size:11px;color:#475569;margin:0 0 1px;"><strong>PPPoE Username:</strong> {{ $printClient->pppoe_name }}</p>@endif
+                @if($printClient?->barangay)<p style="font-size:11px;color:#475569;margin:0 0 1px;"><strong>Barangay:</strong> {{ $printClient->barangay }}@if($printClient->nap_box) (NAP: {{ $printClient->nap_box }})@endif</p>@endif
+                @if($printClient?->address)<p style="font-size:11px;color:#475569;margin:0 0 1px;"><strong>Address:</strong> {{ $printClient->address }}</p>@endif
+                @if($printClient?->phone_number)<p style="font-size:11px;color:#475569;margin:0 0 1px;"><strong>Phone:</strong> {{ $printClient->phone_number }}</p>@endif
+                @if($printClient?->email)<p style="font-size:11px;color:#475569;margin:0;"><strong>Email:</strong> {{ $printClient->email }}</p>@endif
+            </div>
+            <div>
+                <p style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.1em;color:#64748b;margin:0 0 4px;">Statement Details</p>
+                <table style="font-size:11px;width:100%;border-collapse:collapse;">
+                    <tr><td style="padding:1.5px 0;color:#64748b;width:110px;">Billing Month</td><td style="font-weight:700;color:#0f172a;">{{ $printMonth }}</td></tr>
+                    <tr><td style="padding:1.5px 0;color:#64748b;">Billing Date</td><td style="font-weight:600;color:#0f172a;">{{ $billing->billing_date->format('F d, Y') }}</td></tr>
+                    <tr><td style="padding:1.5px 0;color:#64748b;">Due Date</td><td style="font-weight:600;color:#0f172a;">{{ $billing->due_date->format('F d, Y') }}</td></tr>
+                    <tr><td style="padding:1.5px 0;color:#64748b;">Billing Type</td><td style="font-weight:600;color:#0f172a;">{{ ucfirst($billing->billing_type) }}</td></tr>
+                    <tr><td style="padding:1.5px 0;color:#64748b;">Service Plan</td><td style="font-weight:600;color:#0f172a;">{{ $printPlan }}{{ $printSpeed ? ' (' . $printSpeed . ')' : '' }}</td></tr>
+                    @if($printPaidDate)<tr><td style="padding:1.5px 0;color:#64748b;">Paid Date</td><td style="font-weight:700;color:#059669;">{{ $printPaidDate }}</td></tr>@endif
+                    @if($printMethod)<tr><td style="padding:1.5px 0;color:#64748b;">Method</td><td style="font-weight:600;color:#0f172a;">{{ $printMethod }}</td></tr>@endif
+                    @if($printReceiptNo)<tr><td style="padding:1.5px 0;color:#64748b;">Receipt #</td><td style="font-weight:600;color:#0f172a;">{{ $printReceiptNo }}</td></tr>@endif
+                    @if($printReference)<tr><td style="padding:1.5px 0;color:#64748b;">Reference #</td><td style="font-weight:600;color:#0f172a;">{{ $printReference }}</td></tr>@endif
+                    <tr><td style="padding:1.5px 0;color:#64748b;">Prepared By</td><td style="font-weight:600;color:#0f172a;">{{ $billing->creator->name ?? 'System' }}</td></tr>
+                </table>
+            </div>
+        </div>
+
+        <table style="width:100%;border-collapse:collapse;margin-bottom:10px;border:1px solid #e2e8f0;font-size:11.5px;">
+            <thead>
+                <tr style="background:#f8fafc;">
+                    <th style="padding:6px 10px;text-align:left;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:#64748b;">Description</th>
+                    <th style="padding:6px 10px;text-align:right;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:#64748b;">Amount</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr style="border-top:1px solid #e2e8f0;">
+                    <td style="padding:6px 10px;color:#0f172a;">
+                        <strong>Monthly Internet Service — {{ $printPlan }}</strong>
+                        <span style="font-size:10.5px;color:#64748b;margin-left:6px;">({{ $printMonth }}{{ $printSpeed ? ' · ' . $printSpeed : '' }})</span>
+                    </td>
+                    <td style="padding:6px 10px;text-align:right;font-weight:600;color:#0f172a;">₱{{ number_format($billing->amount, 2) }}</td>
+                </tr>
+                @if((float) $billing->tax_amount > 0)
+                <tr style="border-top:1px solid #f1f5f9;">
+                    <td style="padding:5px 10px;color:#64748b;">Applicable Tax / VAT</td>
+                    <td style="padding:5px 10px;text-align:right;color:#64748b;">₱{{ number_format($billing->tax_amount, 2) }}</td>
+                </tr>
+                @endif
+                @if((float) $billing->discount_amount > 0)
+                <tr style="border-top:1px solid #f1f5f9;">
+                    <td style="padding:5px 10px;color:#059669;">Promotional / Billing Discount</td>
+                    <td style="padding:5px 10px;text-align:right;color:#059669;font-weight:600;">−₱{{ number_format($billing->discount_amount, 2) }}</td>
+                </tr>
+                @endif
+                @if((float) ($billing->penalty_amount ?? 0) > 0)
+                <tr style="border-top:1px solid #f1f5f9;">
+                    <td style="padding:5px 10px;color:#dc2626;font-weight:700;">Delayed Payment Extra Penalty</td>
+                    <td style="padding:5px 10px;text-align:right;color:#dc2626;font-weight:700;">+₱{{ number_format($billing->penalty_amount, 2) }}</td>
+                </tr>
+                @endif
+            </tbody>
+        </table>
+
+        @if($billing->payments->isNotEmpty())
+        <div style="margin-bottom:10px;">
+            <p style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.1em;color:#64748b;margin:0 0 4px;">Payment Transaction Record</p>
+            <table style="width:100%;border-collapse:collapse;font-size:10.5px;border:1px solid #e2e8f0;">
+                <thead>
+                    <tr style="background:#f8fafc;">
+                        <th style="padding:5px 8px;text-align:left;color:#475569;">Receipt #</th>
+                        <th style="padding:5px 8px;text-align:left;color:#475569;">Date</th>
+                        <th style="padding:5px 8px;text-align:left;color:#475569;">Method / Ref</th>
+                        <th style="padding:5px 8px;text-align:left;color:#475569;">Status</th>
+                        <th style="padding:5px 8px;text-align:right;color:#475569;">Amount</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach($billing->payments->sortByDesc('id') as $p)
+                    <tr style="border-top:1px solid #e2e8f0;">
+                        <td style="padding:4px 8px;font-weight:700;color:#0f172a;">{{ $p->receipt_number }}</td>
+                        <td style="padding:4px 8px;color:#475569;">{{ $p->payment_date->format('F d, Y') }}</td>
+                        <td style="padding:4px 8px;color:#475569;">{{ $p->payment_method_label }}{{ $p->payment_reference ? ' (' . $p->payment_reference . ')' : '' }}</td>
+                        <td style="padding:4px 8px;color:#059669;font-weight:700;">{{ ucfirst($p->approval_status ?? 'approved') }}</td>
+                        <td style="padding:4px 8px;text-align:right;font-weight:700;color:#0f172a;">₱{{ number_format($p->amount, 2) }}</td>
+                    </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+        @endif
+
+        <div style="background:linear-gradient(135deg,#0f172a,#1e293b);border-radius:10px;padding:10px 16px;display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+            <span style="color:rgba(255,255,255,.85);font-size:12px;font-weight:600;">{{ $isPrintPaid ? 'Total Amount Paid' : 'Total Amount Due' }}</span>
+            <span style="color:white;font-size:20px;font-weight:800;">₱{{ number_format($billing->total_amount, 2) }}</span>
+        </div>
+
+        @if($billing->notes)
+        <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:7px 12px;margin-bottom:10px;">
+            <p style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:#64748b;margin:0 0 2px;">Statement Notes</p>
+            <p style="font-size:11px;color:#475569;margin:0;">{{ $billing->notes }}</p>
+        </div>
+        @endif
+
+        <div style="border-top:1px solid #e2e8f0;padding-top:8px;text-align:center;">
+            <p style="font-size:10px;color:#64748b;margin:0 0 2px;">Thank you for choosing {{ config('app.name') }}! Printed by {{ Auth::user()->name }} on {{ now()->format('F d, Y h:i A') }}.</p>
+            <p style="font-size:9.5px;color:#94a3b8;margin:0;">Official Administrator Billing Invoice &amp; Payment Statement.</p>
+        </div>
+    </div>
+</div>
 
 @include('partials.sidebar-js')
 

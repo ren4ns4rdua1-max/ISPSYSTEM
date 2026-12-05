@@ -207,6 +207,28 @@
         .action-btn:hover {
             transform: translateY(-2px);
         }
+        #receipt-print-area { display: none; }
+        @media print {
+            @page { margin: 8mm; }
+            * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+            html, body {
+                overflow: visible !important;
+                height: auto !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                background: #ffffff !important;
+            }
+            body > *:not(#receipt-print-area) {
+                display: none !important;
+            }
+            #receipt-print-area {
+                display: block !important;
+                position: static !important;
+                width: 100% !important;
+                break-inside: avoid;
+                page-break-inside: avoid;
+            }
+        }
     </style>
 </head>
 <body class="bg-slate-100">
@@ -251,6 +273,12 @@
                 </svg>
                 Back
             </a>
+            <button type="button" onclick="window.print()" class="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white rounded-xl shadow-md hover:shadow-lg transition-all" style="background:linear-gradient(135deg,#059669,#047857);">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/>
+                </svg>
+                Print Official Receipt
+            </button>
             <a href="{{ route('profile.edit') }}" class="w-9 h-9 rounded-xl avatar-grad flex items-center justify-center text-white font-bold text-sm shadow-md transition-all hover:scale-105">
                 {{ strtoupper(substr(Auth::user()->name, 0, 1)) }}
             </a>
@@ -389,6 +417,14 @@
                         Actions
                     </h3>
                     <div class="space-y-3">
+                        <button type="button" onclick="window.print()"
+                                class="action-btn flex items-center justify-center gap-2 w-full px-4 py-2.5 text-white rounded-xl text-sm font-semibold transition-all shadow-md hover:shadow-lg"
+                                style="background:linear-gradient(135deg,#059669,#047857);">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/>
+                            </svg>
+                            Print Official Receipt
+                        </button>
                         <a href="{{ route('payments.edit', $payment->id) }}" 
                            class="action-btn flex items-center justify-center gap-2 w-full px-4 py-2.5 text-white rounded-xl text-sm font-semibold transition-all shadow-md hover:shadow-lg"
                            style="background:linear-gradient(135deg,#dc2626,#b91c1c);">
@@ -439,6 +475,148 @@
     </main>
 </div>
 
+
+@php
+    $pClient = $payment->client;
+    $pBilling = $payment->billing;
+    $pAccountNo = $pClient ? str_pad($pClient->id, 6, '0', STR_PAD_LEFT) : 'N/A';
+    $pMonth = $pBilling?->billing_date
+        ? $pBilling->billing_date->format('F Y')
+        : $payment->payment_date->format('F Y');
+    $pPlan = $pBilling?->subscriptionRate?->plan_name ?? ($pClient?->subscriptionRate?->plan_name ?? 'N/A');
+    $pSpeed = $pBilling?->subscriptionRate?->speed ?? ($pClient?->subscriptionRate?->speed ?? '');
+    $pStatus = $payment->approval_status ?? 'approved';
+    $pIsPending = $pStatus === 'pending';
+    $pIsRejected = $pStatus === 'rejected';
+    $pBadgeBg = $pIsRejected ? '#fef2f2' : ($pIsPending ? '#fffbeb' : '#f0fdf4');
+    $pBadgeBorder = $pIsRejected ? '#fecaca' : ($pIsPending ? '#fde68a' : '#86efac');
+    $pBadgeColor = $pIsRejected ? '#dc2626' : ($pIsPending ? '#d97706' : '#059669');
+    $pBadgeText = $pIsRejected ? 'Payment Rejected' : ($pIsPending ? 'Pending Verification' : 'Payment Confirmed');
+@endphp
+
+<!-- Printable Official Payment Receipt -->
+<div id="receipt-print-area">
+    <div style="font-family:'Segoe UI',Arial,sans-serif;max-width:720px;margin:0 auto;padding:12px 18px;color:#1e293b;break-inside:avoid;page-break-inside:avoid;">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:10px;">
+            <div>
+                <h1 style="font-size:20px;font-weight:800;color:#0f172a;margin:0 0 2px;">{{ config('app.name') }}</h1>
+                <p style="font-size:11px;color:#64748b;margin:0;">Internet Service Provider — Official Payment Receipt</p>
+                <p style="font-size:11px;color:#059669;font-weight:700;margin:3px 0 0;">Billing Month Paid: {{ $pMonth }}</p>
+            </div>
+            <div style="text-align:right;">
+                <div style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.1em;color:#64748b;">Official Receipt #</div>
+                <div style="font-size:15px;font-weight:800;color:#064e3b;margin:1px 0 4px;">{{ $payment->receipt_number }}</div>
+                <div style="display:inline-block;padding:3px 10px;border-radius:20px;font-size:10px;font-weight:700;background:{{ $pBadgeBg }};color:{{ $pBadgeColor }};">{{ $pBadgeText }}</div>
+            </div>
+        </div>
+
+        <div style="height:2px;background:linear-gradient(90deg,#059669,#34d399,transparent);margin-bottom:10px;border-radius:2px;"></div>
+
+        <div style="background:{{ $pBadgeBg }};border:1px solid {{ $pBadgeBorder }};border-radius:10px;padding:10px 14px;margin-bottom:10px;">
+            <p style="font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.1em;color:{{ $pBadgeColor }};margin:0 0 3px;">Official Payment Statement</p>
+            <p style="font-size:11.5px;line-height:1.45;color:#0f172a;margin:0;">
+                @if($pIsPending)
+                    This acknowledges that <strong>{{ $pClient->name ?? 'Client' }}</strong> (Account #{{ $pAccountNo }}) submitted payment proof of <strong>₱{{ number_format($payment->amount, 2) }}</strong> for the billing month of <strong>{{ $pMonth }}</strong> ({{ $pPlan }}, Invoice #{{ $pBilling->invoice_number ?? 'N/A' }}) via <strong>{{ $payment->payment_method_label }}</strong> on <strong>{{ $payment->payment_date->format('F d, Y') }}</strong>, currently awaiting administrator verification.
+                @elseif($pIsRejected)
+                    This record notes that the submitted payment of <strong>₱{{ number_format($payment->amount, 2) }}</strong> for the month of <strong>{{ $pMonth }}</strong> (Invoice #{{ $pBilling->invoice_number ?? 'N/A' }}) was rejected.
+                @else
+                    This is to certify that <strong>{{ $pClient->name ?? 'Client' }}</strong> (Account #{{ $pAccountNo }}) has <strong>successfully paid</strong> the internet subscription bill for the month of <strong>{{ $pMonth }}</strong> ({{ $pPlan }}{{ $pSpeed ? ' — ' . $pSpeed : '' }}, Invoice #{{ $pBilling->invoice_number ?? 'N/A' }}) in the amount of <strong>₱{{ number_format($payment->amount, 2) }}</strong> via <strong>{{ $payment->payment_method_label }}</strong> on <strong>{{ $payment->payment_date->format('F d, Y') }}</strong>.
+                @endif
+            </p>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:10px 14px;margin-bottom:10px;">
+            <div>
+                <p style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.1em;color:#64748b;margin:0 0 4px;">Received From</p>
+                <p style="font-size:12.5px;font-weight:700;color:#0f172a;margin:0 0 2px;">{{ $pClient->name ?? 'N/A' }}</p>
+                <p style="font-size:11px;color:#475569;margin:0 0 1px;"><strong>Account #:</strong> {{ $pAccountNo }}</p>
+                @if($pClient?->pppoe_name)<p style="font-size:11px;color:#475569;margin:0 0 1px;"><strong>PPPoE:</strong> {{ $pClient->pppoe_name }}</p>@endif
+                @if($pClient?->barangay)<p style="font-size:11px;color:#475569;margin:0 0 1px;"><strong>Barangay:</strong> {{ $pClient->barangay }}</p>@endif
+                @if($pClient?->address)<p style="font-size:11px;color:#475569;margin:0 0 1px;"><strong>Address:</strong> {{ $pClient->address }}</p>@endif
+                @if($pClient?->phone_number)<p style="font-size:11px;color:#475569;margin:0 0 1px;"><strong>Phone:</strong> {{ $pClient->phone_number }}</p>@endif
+                @if($pClient?->email)<p style="font-size:11px;color:#475569;margin:0;"><strong>Email:</strong> {{ $pClient->email }}</p>@endif
+            </div>
+            <div>
+                <p style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.1em;color:#64748b;margin:0 0 4px;">Transaction Details</p>
+                <table style="width:100%;border-collapse:collapse;font-size:11px;">
+                    <tr><td style="padding:1.5px 0;color:#64748b;">Payment Date</td><td style="text-align:right;font-weight:700;color:#0f172a;">{{ $payment->payment_date->format('F d, Y') }}</td></tr>
+                    <tr><td style="padding:1.5px 0;color:#64748b;">Billing Month</td><td style="text-align:right;font-weight:700;color:#0f172a;">{{ $pMonth }}</td></tr>
+                    <tr><td style="padding:1.5px 0;color:#64748b;">Invoice #</td><td style="text-align:right;font-weight:600;color:#0f172a;">{{ $pBilling->invoice_number ?? 'N/A' }}</td></tr>
+                    <tr><td style="padding:1.5px 0;color:#64748b;">Plan</td><td style="text-align:right;font-weight:600;color:#0f172a;">{{ $pPlan }}{{ $pSpeed ? ' (' . $pSpeed . ')' : '' }}</td></tr>
+                    <tr><td style="padding:1.5px 0;color:#64748b;">Method</td><td style="text-align:right;font-weight:600;color:#0f172a;">{{ $payment->payment_method_label }}</td></tr>
+                    @if($payment->payment_reference)<tr><td style="padding:1.5px 0;color:#64748b;">Reference #</td><td style="text-align:right;font-weight:600;color:#0f172a;">{{ $payment->payment_reference }}</td></tr>@endif
+                    <tr><td style="padding:1.5px 0;color:#64748b;">Processed By</td><td style="text-align:right;font-weight:600;color:#0f172a;">{{ $payment->user->name ?? 'System' }}</td></tr>
+                </table>
+            </div>
+        </div>
+
+        <table style="width:100%;border-collapse:collapse;margin-bottom:10px;font-size:11.5px;border:1px solid #e2e8f0;">
+            <thead>
+                <tr style="background:#f8fafc;">
+                    <th style="padding:6px 10px;text-align:left;font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:#64748b;">Breakdown Item</th>
+                    <th style="padding:6px 10px;text-align:right;font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:#64748b;">Amount</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr style="border-top:1px solid #e2e8f0;">
+                    <td style="padding:5px 10px;color:#0f172a;">Base Plan Fee — {{ $pPlan }} ({{ $pMonth }})</td>
+                    <td style="padding:5px 10px;text-align:right;font-weight:600;color:#0f172a;">₱{{ number_format((float) ($pBilling?->amount ?? $payment->amount), 2) }}</td>
+                </tr>
+                @if((float) ($pBilling?->tax_amount ?? 0) > 0)
+                <tr style="border-top:1px solid #f1f5f9;">
+                    <td style="padding:5px 10px;color:#64748b;">Tax</td>
+                    <td style="padding:5px 10px;text-align:right;color:#64748b;">₱{{ number_format($pBilling->tax_amount, 2) }}</td>
+                </tr>
+                @endif
+                @if((float) ($pBilling?->discount_amount ?? 0) > 0)
+                <tr style="border-top:1px solid #f1f5f9;">
+                    <td style="padding:5px 10px;color:#059669;">Discount</td>
+                    <td style="padding:5px 10px;text-align:right;color:#059669;">−₱{{ number_format($pBilling->discount_amount, 2) }}</td>
+                </tr>
+                @endif
+                @if((float) ($pBilling?->penalty_amount ?? 0) > 0)
+                <tr style="border-top:1px solid #f1f5f9;">
+                    <td style="padding:5px 10px;color:#dc2626;font-weight:600;">Delayed Payment Penalty</td>
+                    <td style="padding:5px 10px;text-align:right;color:#dc2626;font-weight:600;">+₱{{ number_format($pBilling->penalty_amount, 2) }}</td>
+                </tr>
+                @endif
+                @if($pBilling)
+                <tr style="border-top:1px solid #e2e8f0;background:#f8fafc;">
+                    <td style="padding:5px 10px;font-weight:700;color:#0f172a;">Invoice Total (Due Date: {{ $pBilling->due_date->format('F d, Y') }})</td>
+                    <td style="padding:5px 10px;text-align:right;font-weight:700;color:#0f172a;">₱{{ number_format($pBilling->total_amount, 2) }}</td>
+                </tr>
+                @endif
+                <tr style="border-top:1px solid #f1f5f9;">
+                    <td style="padding:5px 10px;color:#475569;">Tendered / Total Paid</td>
+                    <td style="padding:5px 10px;text-align:right;font-weight:600;color:#0f172a;">₱{{ number_format((float) ($payment->total_paid ?? $payment->amount), 2) }}</td>
+                </tr>
+                @if((float) ($payment->change_amount ?? 0) > 0)
+                <tr style="border-top:1px solid #f1f5f9;">
+                    <td style="padding:5px 10px;color:#475569;">Change</td>
+                    <td style="padding:5px 10px;text-align:right;color:#475569;">₱{{ number_format($payment->change_amount, 2) }}</td>
+                </tr>
+                @endif
+            </tbody>
+        </table>
+
+        <div style="background:linear-gradient(135deg,#059669,#047857);border-radius:10px;padding:10px 16px;display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+            <span style="color:rgba(255,255,255,.85);font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;">Total Official Amount Settled</span>
+            <span style="color:white;font-size:20px;font-weight:800;">₱{{ number_format($payment->amount, 2) }}</span>
+        </div>
+
+        @if($payment->notes)
+        <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:7px 12px;margin-bottom:10px;">
+            <p style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:#64748b;margin:0 0 2px;">Receipt Notes</p>
+            <p style="font-size:11px;color:#475569;margin:0;">{{ $payment->notes }}</p>
+        </div>
+        @endif
+
+        <div style="border-top:1px solid #e2e8f0;padding-top:8px;text-align:center;">
+            <p style="font-size:10px;color:#64748b;margin:0 0 2px;">Thank you for your payment, {{ $pClient->name ?? 'Client' }}! Printed by {{ Auth::user()->name }} on {{ now()->format('F d, Y h:i A') }}.</p>
+            <p style="font-size:9.5px;color:#94a3b8;margin:0;">Official Administrator Payment Receipt from {{ config('app.name') }}.</p>
+        </div>
+    </div>
+</div>
 
 @include('partials.sidebar-js')
 

@@ -32,9 +32,11 @@
         .data-table tbody tr:hover { background: #fffbf9; }
         .badge { display: inline-flex; align-items: center; padding: 5px 14px; border-radius: 40px; font-size: 11px; font-weight: 700; }
         .badge-open { background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
-        .badge-progress { background: #eff6ff; color: #1e3a8a; border: 1px solid #bfdbfe; }
+        .badge-in_progress { background: #eff6ff; color: #1e3a8a; border: 1px solid #bfdbfe; }
         .badge-resolved { background: #ecfdf7; color: #065f46; border: 1px solid #a7f3d0; }
         .badge-closed { background: #f3f4f6; color: #4b5563; border: 1px solid #e5e7eb; }
+        .filter-tab { padding: 7px 14px; border-radius: 999px; font-size: 12px; font-weight: 700; text-decoration: none; border: 1px solid #e2e8f0; color: #475569; background: #fff; }
+        .filter-tab.active { background: #dc2626; color: #fff; border-color: #dc2626; }
         .ticket-priority { font-size: 10px; font-weight: 700; padding: 3px 10px; border-radius: 20px; }
         .priority-low { background: #d1fae5; color: #065f46; }
         .priority-medium { background: #fef3c7; color: #92400e; }
@@ -94,45 +96,102 @@
     </header>
 
     <div class="main-scroll">
+        @if(session('success'))
+            <div style="padding:14px 18px;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:14px;margin-bottom:18px;color:#065f46;font-size:13px;font-weight:700;">
+                {{ session('success') }}
+            </div>
+        @endif
+        @if(session('error'))
+            <div style="padding:14px 18px;background:#fef2f2;border:1px solid #fecaca;border-radius:14px;margin-bottom:18px;color:#991b1b;font-size:13px;font-weight:700;">
+                {{ session('error') }}
+            </div>
+        @endif
+        @if($errors->any())
+            <div style="padding:14px 18px;background:#fef2f2;border:1px solid #fecaca;border-radius:14px;margin-bottom:18px;color:#991b1b;font-size:12px;">
+                <ul style="margin:0;padding-left:18px;">
+                    @foreach($errors->all() as $err)
+                        <li>{{ $err }}</li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
+
         <div class="section-card">
-            <div class="section-header flex justify-between items-center">
+            <div class="section-header flex justify-between items-center flex-wrap gap-3">
                 <div>
-                    <h2 class="font-display font-bold text-xl text-gray-800">🎫 Assigned Tickets</h2>
-                    <p class="text-gray-400 text-xs">View, troubleshoot, update status, and add solutions</p>
+                    <h2 class="font-display font-bold text-xl text-gray-800">🎫 My Assigned Support Tickets</h2>
+                    <p class="text-gray-400 text-xs">Click <strong>Work / Complete</strong> on any ticket to check, update status, or upload proof photo in one step.</p>
                 </div>
-                <a href="{{ route('technician.tickets.create') }}" class="btn-primary">+ Create Ticket</a>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <a href="{{ route('technician.tickets.index') }}" class="filter-tab {{ empty($status) ? 'active' : '' }}">All ({{ $counts['all'] ?? $tickets->total() }})</a>
+                    <a href="{{ route('technician.tickets.index', ['status' => 'open']) }}" class="filter-tab {{ ($status ?? '') === 'open' ? 'active' : '' }}">Open ({{ $counts['open'] ?? 0 }})</a>
+                    <a href="{{ route('technician.tickets.index', ['status' => 'in_progress']) }}" class="filter-tab {{ ($status ?? '') === 'in_progress' ? 'active' : '' }}">In Progress ({{ $counts['in_progress'] ?? 0 }})</a>
+                    <a href="{{ route('technician.tickets.index', ['status' => 'resolved']) }}" class="filter-tab {{ ($status ?? '') === 'resolved' ? 'active' : '' }}">Resolved ({{ $counts['resolved'] ?? 0 }})</a>
+                </div>
             </div>
 
             @if($tickets->isEmpty())
-                <div style="padding:48px;text-align:center;"><p style="font-size:14px;color:#94a3b8;">No support tickets assigned. Create one or wait for new assignments.</p></div>
+                <div style="padding:48px;text-align:center;"><p style="font-size:14px;color:#94a3b8;">No support tickets assigned yet.</p></div>
             @else
-                <div style="padding:0;">
+                <div style="overflow-x:auto;">
                     <table class="data-table w-full">
                         <thead>
                             <tr>
-                                <th style="width:25%;">Client</th>
-                                <th style="width:30%;">Subject</th>
-                                <th style="width:15%;">Priority</th>
-                                <th style="width:15%;">Status</th>
-                                <th style="width:15%; text-align:right;">Action</th>
+                                <th style="width:26%;">Client &amp; Location</th>
+                                <th style="width:32%;">Issue / Subject</th>
+                                <th style="width:12%;">Priority</th>
+                                <th style="width:14%;">Status</th>
+                                <th style="width:16%; text-align:right;">Action</th>
                             </tr>
                         </thead>
                         <tbody>
                             @foreach($tickets as $ticket)
+                                @php
+                                    $quickNextStatus = $ticket->status === 'open' ? 'in_progress' : ($ticket->status === 'in_progress' ? 'resolved' : $ticket->status);
+                                    $quickTicketPayload = [
+                                        'id' => $ticket->id,
+                                        'subject' => $ticket->subject,
+                                        'client_name' => $ticket->client?->name ?? 'Client',
+                                        'message' => $ticket->message,
+                                        'status' => $quickNextStatus,
+                                        'troubleshooting_notes' => $ticket->troubleshooting_notes ?? '',
+                                        'solution' => $ticket->solution ?? '',
+                                        'has_photo' => !empty($ticket->proof_photo),
+                                        'show_url' => route('technician.tickets.show', $ticket),
+                                        'save_url' => route('technician.tickets.saveWork', $ticket),
+                                    ];
+                                @endphp
                                 <tr>
                                     <td style="padding:16px 24px;">
-                                        <div style="font-weight:800;color:#0f172a;">{{ $ticket->client->name }}</div>
-                                        <div style="font-size:12px;color:#64748b;">{{ $ticket->created_at->format('M d, Y') }}</div>
+                                        <div style="font-weight:800;color:#0f172a;">{{ $ticket->client?->name ?? 'Client' }}</div>
+                                        @if($ticket->client?->barangay || $ticket->client?->phone_number)
+                                            <div style="font-size:11px;color:#64748b;margin-top:2px;">
+                                                {{ collect([$ticket->client?->barangay, $ticket->client?->phone_number])->filter()->implode(' · ') }}
+                                            </div>
+                                        @endif
+                                        <div style="font-size:11px;color:#94a3b8;margin-top:1px;">#{{ $ticket->id }} · {{ $ticket->created_at->format('M d, Y') }}</div>
                                     </td>
-                                    <td style="padding:16px 24px;font-size:13px;color:#0f172a;">{{ $ticket->subject }}</td>
+                                    <td style="padding:16px 24px;font-size:13px;color:#0f172a;">
+                                        <a href="{{ route('technician.tickets.show', $ticket) }}" style="font-weight:700;color:#0f172a;text-decoration:none;" title="Open full ticket details">
+                                            {{ $ticket->subject }}
+                                        </a>
+                                        @if($ticket->proof_photo)
+                                            <span style="margin-left:6px;font-size:10px;font-weight:700;padding:2px 8px;border-radius:999px;background:#ecfdf5;color:#059669;">📷 Proof</span>
+                                        @endif
+                                    </td>
                                     <td style="padding:16px 24px;">
                                         <span class="ticket-priority priority-{{ $ticket->priority }}">{{ ucfirst($ticket->priority) }}</span>
                                     </td>
                                     <td style="padding:16px 24px;">
                                         <span class="badge badge-{{ $ticket->status }}">{{ ucfirst(str_replace('_', ' ', $ticket->status)) }}</span>
                                     </td>
-                                    <td style="padding:16px 24px;text-align:right;">
-                                        <a href="{{ route('technician.tickets.show', $ticket) }}" class="btn-secondary">View</a>
+                                    <td style="padding:16px 24px;text-align:right;white-space:nowrap;">
+                                        <button type="button"
+                                                onclick='openQuickWorkModal(@json($quickTicketPayload))'
+                                                class="btn-primary"
+                                                style="padding:9px 14px;font-size:12px;">
+                                            ⚡ Work / Update
+                                        </button>
                                     </td>
                                 </tr>
                             @endforeach
@@ -148,16 +207,89 @@
                 @endif
             @endif
         </div>
-
-        @if(!empty($status))
-            <div style="margin-top:20px;">
-                <a href="{{ route('technician.tickets.index') }}" style="display:inline-flex;align-items:center;gap:8px;padding:10px 14px;border-radius:12px;background:#f1f5f9;color:#0f172a;font-weight:800;font-size:13px;text-decoration:none;border:1px solid #e2e8f0;">
-                    ← Clear Filter
-                </a>
-            </div>
-        @endif
     </div>
 </div>
 
+<!-- Unified 1-Step Work Modal -->
+<div id="quick-work-modal" style="display:none;position:fixed;inset:0;z-index:80;background:rgba(0,0,0,0.6);backdrop-filter:blur(4px);align-items:center;justify-content:center;padding:16px;" onclick="if(event.target===this)closeQuickWorkModal()">
+    <div style="background:white;border-radius:20px;box-shadow:0 24px 60px rgba(0,0,0,0.2);width:100%;max-width:540px;max-height:92vh;overflow-y:auto;">
+        <div style="padding:18px 24px;border-bottom:1px solid #f1f5f9;display:flex;justify-content:space-between;align-items:center;">
+            <div>
+                <h3 id="qw-title" class="font-display font-bold text-lg text-gray-900">Work Ticket</h3>
+                <p id="qw-client" style="font-size:12px;color:#64748b;margin-top:2px;"></p>
+            </div>
+            <button type="button" onclick="closeQuickWorkModal()" style="background:none;border:none;font-size:22px;color:#64748b;cursor:pointer;">&times;</button>
+        </div>
+        <form id="qw-form" method="POST" action="" enctype="multipart/form-data" style="padding:20px 24px;">
+            @csrf
+            <input type="hidden" name="redirect_to" value="index">
+            <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:10px 14px;margin-bottom:14px;">
+                <p style="font-size:10px;font-weight:800;text-transform:uppercase;color:#64748b;margin:0 0 3px;">Client Concern</p>
+                <p id="qw-message" style="font-size:12px;color:#0f172a;margin:0;white-space:pre-wrap;"></p>
+            </div>
+
+            <div style="margin-bottom:12px;">
+                <label style="display:block;font-size:12px;font-weight:800;color:#374151;margin-bottom:6px;">Status</label>
+                <select id="qw-status" name="status" onchange="syncQuickModalBtn()" style="width:100%;padding:10px 12px;border:1.5px solid #e2e8f0;border-radius:10px;font-size:13px;">
+                    <option value="in_progress">🔧 In Progress (Checking Now)</option>
+                    <option value="resolved">✅ Complete / Resolved (Notify Admin &amp; Client)</option>
+                    <option value="open">🕒 Open</option>
+                    <option value="closed">🔒 Closed</option>
+                </select>
+            </div>
+
+            <div style="margin-bottom:12px;">
+                <label style="display:block;font-size:12px;font-weight:800;color:#374151;margin-bottom:6px;">Troubleshooting Notes</label>
+                <textarea id="qw-notes" name="troubleshooting_notes" rows="2" placeholder="What you checked..." style="width:100%;padding:10px 12px;border:1.5px solid #e2e8f0;border-radius:10px;font-size:13px;"></textarea>
+            </div>
+
+            <div style="margin-bottom:12px;">
+                <label style="display:block;font-size:12px;font-weight:800;color:#374151;margin-bottom:6px;">Solution (Required if Resolved)</label>
+                <textarea id="qw-solution" name="solution" rows="2" placeholder="Describe the fix applied..." style="width:100%;padding:10px 12px;border:1.5px solid #e2e8f0;border-radius:10px;font-size:13px;"></textarea>
+            </div>
+
+            <div style="margin-bottom:12px;">
+                <label style="display:block;font-size:12px;font-weight:800;color:#374151;margin-bottom:6px;">Proof of Completion Photo (Required if Resolved)</label>
+                <input type="file" name="proof_photo" accept="image/*" style="width:100%;padding:9px 12px;border:1.5px dashed #cbd5e1;border-radius:10px;font-size:12px;background:#f8fafc;">
+            </div>
+
+            <div style="margin-bottom:16px;">
+                <label style="display:block;font-size:12px;font-weight:800;color:#374151;margin-bottom:6px;">Reply to Client (Optional)</label>
+                <textarea name="admin_reply" rows="2" placeholder="Optional message to client..." style="width:100%;padding:10px 12px;border:1.5px solid #e2e8f0;border-radius:10px;font-size:13px;"></textarea>
+            </div>
+
+            <div style="display:flex;gap:10px;align-items:center;justify-content:space-between;">
+                <a id="qw-full-link" href="#" style="font-size:12px;font-weight:700;color:#2563eb;text-decoration:none;">Full Details →</a>
+                <button type="submit" id="qw-submit-btn" class="btn-primary" style="padding:11px 18px;">
+                    💾 Save &amp; Submit Work
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+    function openQuickWorkModal(data) {
+        document.getElementById('qw-form').action = data.save_url;
+        document.getElementById('qw-title').textContent = `#${data.id} — ${data.subject}`;
+        document.getElementById('qw-client').textContent = `Client: ${data.client_name}`;
+        document.getElementById('qw-message').textContent = data.message || '';
+        document.getElementById('qw-status').value = data.status || 'in_progress';
+        document.getElementById('qw-notes').value = data.troubleshooting_notes || '';
+        document.getElementById('qw-solution').value = data.solution || '';
+        document.getElementById('qw-full-link').href = data.show_url;
+        syncQuickModalBtn();
+        document.getElementById('quick-work-modal').style.display = 'flex';
+    }
+    function closeQuickWorkModal() {
+        document.getElementById('quick-work-modal').style.display = 'none';
+    }
+    function syncQuickModalBtn() {
+        const isRes = document.getElementById('qw-status').value === 'resolved';
+        const btn = document.getElementById('qw-submit-btn');
+        btn.innerHTML = isRes ? '✅ Complete &amp; Notify Admin + Client' : '💾 Save &amp; Submit Work';
+        btn.style.background = isRes ? 'linear-gradient(135deg,#059669,#047857)' : 'linear-gradient(135deg,#dc2626,#b91c1c)';
+    }
+</script>
 </body>
 </html>

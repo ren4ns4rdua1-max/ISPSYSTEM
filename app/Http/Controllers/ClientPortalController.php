@@ -135,7 +135,7 @@ class ClientPortalController extends Controller
 
     private function client()
     {
-        return Auth::user()->clientProfile->load(['subscriptionRate', 'billings', 'payments', 'tickets', 'installationJobs.technician']);
+        return Auth::user()->clientProfile->load(['subscriptionRate', 'billings.payments', 'billings.subscriptionRate', 'payments', 'tickets', 'installationJobs.technician']);
     }
 
     public function dashboard(MonthlyBillingScheduleService $scheduleService)
@@ -154,6 +154,7 @@ class ClientPortalController extends Controller
     {
         $client = $this->client();
         $scheduleService->syncMonthlyBillsAndPenalties($client);
+        $client->load(['subscriptionRate', 'billings.payments', 'billings.subscriptionRate']);
         $billings      = $client->billings()->with('subscriptionRate')->orderByDesc('billing_date')->paginate(12);
         $yearlyBills   = $scheduleService->buildYearlySchedule($client);
         $advanceMonths = $scheduleService->getNextAdvanceMonths($client, 12);
@@ -424,7 +425,7 @@ class ClientPortalController extends Controller
     public function payments()
     {
         $client   = $this->client();
-        $payments = $client->payments()->with('billing.subscriptionRate')->paginate(10);
+        $payments = $client->payments()->with(['billing.subscriptionRate', 'user'])->paginate(10);
         $unpaid   = $client->billings->whereIn('status', ['pending', 'overdue', 'partial']);
         $gcash    = app(GcashSettingsService::class)->getPublicSettings();
         return view('client.payments', compact('client', 'payments', 'unpaid', 'gcash'));
@@ -648,6 +649,24 @@ class ClientPortalController extends Controller
         $client  = $this->client();
         $tickets = $client->tickets()->latest()->paginate(10);
         return view('client.tickets', compact('client', 'tickets'));
+    }
+
+    public function ticketEmailLogin(Request $request, SupportTicket $ticket)
+    {
+        $user = Auth::user();
+        if ($user && $user->role === 'client' && $user->clientProfile?->id === $ticket->client_id) {
+            return redirect()->route('portal.tickets.show', $ticket);
+        }
+
+        if ($user) {
+            Auth::logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+        }
+
+        redirect()->setIntendedUrl(route('portal.tickets.show', $ticket));
+
+        return redirect('/?login=1')->with('status', "Please sign in with your client account to view Ticket #{$ticket->id} and confirm resolution.");
     }
 
     public function ticketShow(SupportTicket $ticket)

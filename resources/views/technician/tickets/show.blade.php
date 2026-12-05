@@ -28,7 +28,7 @@
         .section-header { padding: 22px 28px; border-bottom: 1px solid #fff0ed; background: linear-gradient(98deg, #fffaf8, #ffffff); }
         .badge { display: inline-flex; align-items: center; padding: 5px 14px; border-radius: 40px; font-size: 11px; font-weight: 700; }
         .badge-open { background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
-        .badge-progress { background: #eff6ff; color: #1e3a8a; border: 1px solid #bfdbfe; }
+        .badge-in_progress { background: #eff6ff; color: #1e3a8a; border: 1px solid #bfdbfe; }
         .badge-resolved { background: #ecfdf7; color: #065f46; border: 1px solid #a7f3d0; }
         .badge-closed { background: #f3f4f6; color: #4b5563; border: 1px solid #e5e7eb; }
         .ticket-priority { font-size: 10px; font-weight: 700; padding: 3px 10px; border-radius: 20px; }
@@ -97,6 +97,26 @@
     </header>
 
     <div class="main-scroll">
+        @if(session('success'))
+            <div class="success-box" style="margin-bottom:20px;">
+                <p style="font-size:13px;font-weight:700;color:#065f46;">{{ session('success') }}</p>
+            </div>
+        @endif
+        @if(session('error'))
+            <div style="padding:14px 16px;background:#fef2f2;border:1px solid #fecaca;border-radius:14px;margin-bottom:20px;">
+                <p style="font-size:13px;font-weight:700;color:#991b1b;">{{ session('error') }}</p>
+            </div>
+        @endif
+        @if($errors->any())
+            <div style="padding:14px 16px;background:#fef2f2;border:1px solid #fecaca;border-radius:14px;margin-bottom:20px;">
+                <ul style="margin:0;padding-left:18px;font-size:12px;color:#991b1b;">
+                    @foreach($errors->all() as $err)
+                        <li>{{ $err }}</li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
+
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <!-- Main Content -->
             <div class="lg:col-span-2">
@@ -107,7 +127,7 @@
                             <div>
                                 <h2 class="font-display font-bold text-2xl text-gray-800 mb-2">{{ $ticket->subject }}</h2>
                                 <p style="font-size:12px;color:#64748b;">
-                                    Client: <span style="font-weight:800;color:#0f172a;">{{ $ticket->client->name }}</span>
+                                    Client: <span style="font-weight:800;color:#0f172a;">{{ $ticket->client?->name ?? 'Client' }}</span>
                                     · Created: {{ $ticket->created_at->format('M d, Y h:i A') }}
                                 </p>
                             </div>
@@ -151,72 +171,74 @@
                                 </div>
                             </div>
                         @endif
+
+                        <!-- Proof Photo -->
+                        @if($ticket->proof_photo)
+                            <div class="form-group">
+                                <label class="form-label">📷 Proof of Completion Photo</label>
+                                <a href="{{ asset('storage/' . $ticket->proof_photo) }}" target="_blank">
+                                    <img src="{{ asset('storage/' . $ticket->proof_photo) }}" alt="Proof of completion" style="max-height:280px;border-radius:12px;border:1px solid #d1fae5;">
+                                </a>
+                            </div>
+                        @endif
                     </div>
                 </div>
 
-                <!-- Status & Troubleshooting Form -->
-                <div class="section-card mb-6">
-                    <div class="section-header"><h3 class="font-display font-bold text-lg text-gray-800">Update Status</h3></div>
-                    <div style="padding:24px;">
-                        <form method="POST" action="{{ route('technician.tickets.updateStatus', $ticket) }}">
-                            @csrf
-                            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px;">
-                                <div class="form-group">
-                                    <label class="form-label">Status</label>
-                                    <select name="status" class="form-input">
-                                        <option value="open" {{ $ticket->status==='open'?'selected':'' }}>Open</option>
-                                        <option value="in_progress" {{ $ticket->status==='in_progress'?'selected':'' }}>In Progress</option>
-                                        <option value="resolved" {{ $ticket->status==='resolved'?'selected':'' }}>Resolved</option>
-                                        <option value="closed" {{ $ticket->status==='closed'?'selected':'' }}>Closed</option>
-                                    </select>
-                                </div>
-                            </div>
-                            <div class="form-group">
-                                <label class="form-label">Troubleshooting Notes</label>
-                                <textarea name="troubleshooting_notes" rows="4" class="form-textarea" placeholder="Add troubleshooting steps you've taken...">{{ old('troubleshooting_notes', $ticket->troubleshooting_notes) }}</textarea>
-                            </div>
-                            <button type="submit" class="btn-primary">💾 Save Status</button>
-                        </form>
+                <!-- Unified Single-Form Technician Ticket Action -->
+                @php
+                    $defaultWorkStatus = $ticket->status === 'open' ? 'in_progress' : ($ticket->status === 'in_progress' ? 'resolved' : $ticket->status);
+                    $hasProofPhoto = !empty($ticket->proof_photo);
+                @endphp
+                <div class="section-card" style="border-color:#fca5a5;">
+                    <div class="section-header" style="background:linear-gradient(98deg,#fff7f5,#ffffff);">
+                        <h3 class="font-display font-bold text-lg text-gray-900">⚡ Update &amp; Complete Ticket Work</h3>
+                        <p style="font-size:12px;color:#64748b;margin-top:2px;">
+                            One place to start checking, log notes/solution, upload proof photo, reply to client, and finish the job.
+                        </p>
                     </div>
-                </div>
-
-                <!-- Solution Form -->
-                <div class="section-card mb-6">
-                    <div class="section-header"><h3 class="font-display font-bold text-lg text-gray-800">Add Solution</h3></div>
                     <div style="padding:24px;">
-                        <form method="POST" action="{{ route('technician.tickets.addSolution', $ticket) }}">
+                        <form method="POST" action="{{ route('technician.tickets.saveWork', $ticket) }}" enctype="multipart/form-data">
                             @csrf
-                            <div class="form-group">
-                                <label class="form-label">Solution (What fixed the issue)</label>
-                                <textarea name="solution" rows="4" class="form-textarea" placeholder="Describe the solution provided...">{{ old('solution', $ticket->solution) }}</textarea>
-                            </div>
-                            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px;">
-                                <div class="form-group">
-                                    <label class="form-label">Mark as Status</label>
-                                    <select name="solution_status" class="form-input">
-                                        <option value="">Keep current status</option>
-                                        <option value="in_progress">In Progress</option>
-                                        <option value="resolved">Resolved</option>
-                                        <option value="open">Open</option>
-                                    </select>
-                                </div>
-                            </div>
-                            <button type="submit" class="btn-primary" style="background:linear-gradient(135deg,#059669,#047857);">✅ Save Solution</button>
-                        </form>
-                    </div>
-                </div>
 
-                <!-- Reply Form -->
-                <div class="section-card">
-                    <div class="section-header"><h3 class="font-display font-bold text-lg text-gray-800">Send Reply to Client</h3></div>
-                    <div style="padding:24px;">
-                        <form method="POST" action="{{ route('technician.tickets.addReply', $ticket) }}">
-                            @csrf
                             <div class="form-group">
-                                <label class="form-label">Message (visible to client)</label>
-                                <textarea name="admin_reply" rows="4" class="form-textarea" placeholder="Type your response to the client...">{{ old('admin_reply') }}</textarea>
+                                <label class="form-label">1. Select Action / Status <span style="color:#dc2626;">*</span></label>
+                                <select name="status" id="work-status-select" class="form-input" onchange="toggleCompleteHints()">
+                                    <option value="in_progress" {{ old('status', $defaultWorkStatus) === 'in_progress' ? 'selected' : '' }}>🔧 In Progress (Checking / Fixing Now)</option>
+                                    <option value="resolved" {{ old('status', $defaultWorkStatus) === 'resolved' ? 'selected' : '' }}>✅ Complete / Resolved (Send Proof Photo to Admin &amp; Client)</option>
+                                    <option value="open" {{ old('status', $defaultWorkStatus) === 'open' ? 'selected' : '' }}>🕒 Keep Open</option>
+                                    <option value="closed" {{ old('status', $defaultWorkStatus) === 'closed' ? 'selected' : '' }}>🔒 Closed</option>
+                                </select>
+                                <p id="complete-hint-banner" style="display:none;margin-top:8px;padding:10px 12px;border-radius:10px;background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;font-size:12px;font-weight:600;">
+                                    Completing this ticket automatically notifies Admin &amp; Client via Gmail with your solution and proof photo.
+                                </p>
                             </div>
-                            <button type="submit" class="btn-primary" style="background:linear-gradient(135deg,#7c3aed,#6d28d9);">📧 Send Reply</button>
+
+                            <div class="form-group">
+                                <label class="form-label">2. Troubleshooting Notes (What you checked)</label>
+                                <textarea name="troubleshooting_notes" rows="2" class="form-textarea" placeholder="e.g. Checked NAP box power level and fiber drop cable...">{{ old('troubleshooting_notes', $ticket->troubleshooting_notes) }}</textarea>
+                            </div>
+
+                            <div class="form-group">
+                                <label class="form-label">3. Solution / Fix Applied <span id="sol-req-star" style="color:#dc2626;display:none;">*</span></label>
+                                <textarea name="solution" id="work-solution-input" rows="3" class="form-textarea" placeholder="Describe what fixed the issue (required when Complete / Resolved)...">{{ old('solution', $ticket->solution) }}</textarea>
+                            </div>
+
+                            <div class="form-group">
+                                <label class="form-label">4. Proof of Completion Photo <span id="photo-req-star" style="color:#dc2626;display:none;">*</span></label>
+                                <input type="file" name="proof_photo" id="work-photo-input" accept="image/*" class="form-input" style="background:#f8fafc;border-style:dashed;">
+                                @if($hasProofPhoto)
+                                    <p style="font-size:11px;color:#059669;font-weight:600;margin-top:4px;">✓ A proof photo is already uploaded. Upload a new file only if you want to replace it.</p>
+                                @endif
+                            </div>
+
+                            <div class="form-group">
+                                <label class="form-label">5. Message / Reply to Client (Optional)</label>
+                                <textarea name="admin_reply" rows="2" class="form-textarea" placeholder="Optional message visible to client...">{{ old('admin_reply') }}</textarea>
+                            </div>
+
+                            <button type="submit" id="work-submit-btn" class="btn-primary" style="width:100%;justify-content:center;padding:14px 20px;font-size:14px;">
+                                💾 Save &amp; Submit Work
+                            </button>
                         </form>
                     </div>
                 </div>
@@ -234,8 +256,26 @@
                         </div>
                         <div style="margin-bottom:16px;">
                             <p style="font-size:11px;font-weight:900;color:#94a3b8;text-transform:uppercase;margin-bottom:4px;">Client</p>
-                            <p style="font-size:13px;color:#0f172a;font-weight:800;">{{ $ticket->client->name }}</p>
+                            <p style="font-size:13px;color:#0f172a;font-weight:800;">{{ $ticket->client?->name ?? 'Client' }}</p>
                         </div>
+                        @if($ticket->client?->phone_number)
+                            <div style="margin-bottom:16px;">
+                                <p style="font-size:11px;font-weight:900;color:#94a3b8;text-transform:uppercase;margin-bottom:4px;">Phone</p>
+                                <p style="font-size:13px;color:#0f172a;">{{ $ticket->client->phone_number }}</p>
+                            </div>
+                        @endif
+                        @if($ticket->client?->barangay || $ticket->client?->address)
+                            <div style="margin-bottom:16px;">
+                                <p style="font-size:11px;font-weight:900;color:#94a3b8;text-transform:uppercase;margin-bottom:4px;">Location</p>
+                                <p style="font-size:13px;color:#0f172a;">{{ collect([$ticket->client?->barangay, $ticket->client?->address])->filter()->implode(' — ') }}</p>
+                            </div>
+                        @endif
+                        @if($ticket->client?->pppoe_name)
+                            <div style="margin-bottom:16px;">
+                                <p style="font-size:11px;font-weight:900;color:#94a3b8;text-transform:uppercase;margin-bottom:4px;">PPPoE</p>
+                                <p style="font-size:13px;color:#0f172a;">{{ $ticket->client->pppoe_name }}</p>
+                            </div>
+                        @endif
                         <div style="margin-bottom:16px;">
                             <p style="font-size:11px;font-weight:900;color:#94a3b8;text-transform:uppercase;margin-bottom:4px;">Priority</p>
                             <span class="ticket-priority priority-{{ $ticket->priority }}">{{ ucfirst($ticket->priority) }}</span>
@@ -270,5 +310,23 @@
     </div>
 </div>
 
+<script>
+    const HAS_EXISTING_PROOF = {{ $hasProofPhoto ? 'true' : 'false' }};
+    function toggleCompleteHints() {
+        const sel = document.getElementById('work-status-select');
+        const banner = document.getElementById('complete-hint-banner');
+        const solStar = document.getElementById('sol-req-star');
+        const photoStar = document.getElementById('photo-req-star');
+        const btn = document.getElementById('work-submit-btn');
+        if (!sel) return;
+        const isResolved = sel.value === 'resolved';
+        banner.style.display = isResolved ? 'block' : 'none';
+        solStar.style.display = isResolved ? 'inline' : 'none';
+        photoStar.style.display = (isResolved && !HAS_EXISTING_PROOF) ? 'inline' : 'none';
+        btn.innerHTML = isResolved ? '✅ Complete Ticket &amp; Notify Admin + Client' : '💾 Save &amp; Submit Work';
+        btn.style.background = isResolved ? 'linear-gradient(135deg,#059669,#047857)' : 'linear-gradient(135deg,#dc2626,#b91c1c)';
+    }
+    document.addEventListener('DOMContentLoaded', toggleCompleteHints);
+</script>
 </body>
 </html>

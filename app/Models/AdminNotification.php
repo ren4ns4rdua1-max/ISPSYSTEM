@@ -25,6 +25,7 @@ class AdminNotification extends Model
     const TYPE_PAYMENT_OVERDUE = 'payment_overdue';
     const TYPE_CLIENT_DEACTIVATION_NEEDED = 'client_deactivation_needed';
     const TYPE_CLIENT_DEACTIVATED = 'client_deactivated';
+    const TYPE_TICKET_RESOLVED = 'ticket_resolved';
 
     /**
      * The attributes that are mass assignable.
@@ -162,6 +163,37 @@ class AdminNotification extends Model
             self::TYPE_JOB_COMPLETED,
             $title,
             $message,
+            $data
+        );
+    }
+
+    /**
+     * Create support ticket resolved notification for all admins (including proof photo if uploaded).
+     */
+    public static function notifyTicketResolved(SupportTicket $ticket): void
+    {
+        $ticket->loadMissing(['client', 'technician']);
+        $technicianName = $ticket->technician?->name ?? 'Technician';
+        $clientName = $ticket->client?->name ?? 'Client';
+
+        $data = [
+            'ticket_id' => $ticket->id,
+            'client_id' => $ticket->client_id,
+            'technician_id' => $ticket->technician_id,
+        ];
+
+        if ($ticket->proof_photo) {
+            $data['photo'] = $ticket->proof_photo;
+        }
+
+        if ($ticket->solution || $ticket->troubleshooting_notes) {
+            $data['completion_notes'] = $ticket->solution ?: $ticket->troubleshooting_notes;
+        }
+
+        static::notifyAdmins(
+            self::TYPE_TICKET_RESOLVED,
+            "Support Ticket #{$ticket->id} Completed",
+            "{$technicianName} completed support ticket \"{$ticket->subject}\" for {$clientName}" . ($ticket->proof_photo ? ' with completion proof photo.' : '.'),
             $data
         );
     }

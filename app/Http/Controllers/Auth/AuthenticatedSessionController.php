@@ -33,7 +33,7 @@ class AuthenticatedSessionController extends Controller
             return redirect()->intended(route('technician.dashboard', absolute: false));
         }
         if ($user->role === 'client') {
-            return redirect()->route('portal.dashboard');
+            return redirect()->intended(route('portal.dashboard', absolute: false));
         }
         return redirect()->intended(route('dashboard', absolute: false));
 

@@ -247,8 +247,21 @@
                         </thead>
                         <tbody class="divide-y divide-gray-50">
                             @foreach($messages as $msg)
+                                @php
+                                    $msgPayload = [
+                                        'id' => $msg->id,
+                                        'name' => $msg->name,
+                                        'email' => $msg->email,
+                                        'message' => $msg->message,
+                                        'date' => $msg->created_at->format('M d, Y g:i A'),
+                                        'isRead' => (bool) $msg->is_read,
+                                        'replyMessage' => $msg->reply_message ?? '',
+                                        'repliedAt' => $msg->replied_at?->format('M d, Y g:i A') ?? '',
+                                        'replyUrl' => route('contact.reply', $msg->id),
+                                    ];
+                                @endphp
                                 <tr class="trow cursor-pointer {{ !$msg->is_read ? 'bg-blue-50/30' : '' }}" id="msg-{{ $msg->id }}"
-                                    onclick="viewMessage({{ $msg->id }}, '{{ addslashes($msg->name) }}', '{{ addslashes($msg->email) }}', '{{ addslashes($msg->message) }}', '{{ $msg->created_at->format('M d, Y g:i A') }}', {{ $msg->is_read ? 'true' : 'false' }})"
+                                    onclick='viewMessage(@json($msgPayload))'
                                     style="animation-delay: {{ $loop->index * 40 }}ms;">
                                     <td class="px-6 py-4 whitespace-nowrap">
                                         <div class="flex items-center gap-2">
@@ -269,7 +282,9 @@
                                         <p class="text-xs text-gray-400">{{ $msg->created_at->format('g:i A') }}</p>
                                     </td>
                                     <td class="px-6 py-4 whitespace-nowrap" id="status-{{ $msg->id }}">
-                                        @if($msg->is_read)
+                                        @if($msg->replied_at)
+                                            <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-700">Replied</span>
+                                        @elseif($msg->is_read)
                                             <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-gray-100 text-gray-500">Read</span>
                                         @else
                                             <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-600">Unread</span>
@@ -277,7 +292,12 @@
                                     </td>
                                     <td class="px-6 py-4 whitespace-nowrap text-right" onclick="event.stopPropagation()">
                                         <div class="flex items-center justify-end gap-2">
-                                            <button onclick="viewMessage({{ $msg->id }}, '{{ addslashes($msg->name) }}', '{{ addslashes($msg->email) }}', '{{ addslashes($msg->message) }}', '{{ $msg->created_at->format('M d, Y g:i A') }}', {{ $msg->is_read ? 'true' : 'false' }})"
+                                            <button type="button" onclick='openContactReplyFromList(@json($msgPayload))'
+                                                    class="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg transition-all hover:shadow-sm"
+                                                    style="color:#059669;background:#ecfdf5;border:1px solid #a7f3d0;">
+                                                ✉ Reply
+                                            </button>
+                                            <button onclick='viewMessage(@json($msgPayload))'
                                                     class="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg transition-all hover:shadow-sm"
                                                     style="color:#2563eb;background:#eff6ff;border:1px solid #bfdbfe;">
                                                 <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
@@ -342,13 +362,27 @@
             </div>
         </div>
         <!-- Modal Body -->
-        <div class="px-6 py-5">
-            <p class="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-2">Message</p>
-            <p id="msg-modal-body" class="text-gray-700 text-sm leading-relaxed bg-gray-50 rounded-xl p-4 whitespace-pre-wrap"></p>
-        </div>
-        <!-- Modal Footer -->
-        <div class="px-6 pb-5 flex justify-end">
-            <button onclick="closeMsgModal()" class="px-5 py-2.5 text-sm font-semibold text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-xl transition-colors">Close</button>
+        <div class="px-6 py-5 space-y-4">
+            <div>
+                <p class="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-2">Message</p>
+                <p id="msg-modal-body" class="text-gray-700 text-sm leading-relaxed bg-gray-50 rounded-xl p-4 whitespace-pre-wrap"></p>
+            </div>
+            <div id="msg-modal-prev-reply-wrap" class="hidden bg-emerald-50 border border-emerald-200 rounded-xl p-3">
+                <p id="msg-modal-prev-reply-meta" class="text-[11px] font-bold text-emerald-700 uppercase mb-1"></p>
+                <p id="msg-modal-prev-reply-body" class="text-xs text-emerald-900 whitespace-pre-wrap"></p>
+            </div>
+            <form id="msg-modal-reply-form" method="POST" class="space-y-3 border-t border-gray-100 pt-4">
+                @csrf
+                <div>
+                    <label class="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1">Reply to Client's Gmail</label>
+                    <input type="text" name="subject" value="Re: Your Support Inquiry — {{ config('app.name') }}" class="w-full text-xs bg-gray-50 rounded-xl px-3 py-2 border border-gray-200 focus:outline-none focus:ring-2 focus:ring-emerald-300 mb-2">
+                    <textarea id="msg-modal-reply-input" name="reply_message" rows="3" required placeholder="Type your reply here to send directly to the client's Gmail..." class="w-full text-sm bg-gray-50 rounded-xl px-3 py-2.5 border border-gray-200 focus:outline-none focus:ring-2 focus:ring-emerald-300"></textarea>
+                </div>
+                <div class="flex justify-end gap-2">
+                    <button type="button" onclick="closeMsgModal()" class="px-4 py-2 text-sm font-semibold text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-xl transition-colors">Close</button>
+                    <button type="submit" class="px-5 py-2 text-sm font-bold text-white rounded-xl shadow-md" style="background:linear-gradient(135deg,#059669,#047857);">✉ Send Reply to Gmail</button>
+                </div>
+            </form>
         </div>
     </div>
 </div>
@@ -359,12 +393,28 @@
     const CSRF = document.querySelector('meta[name="csrf-token"]').content;
     let unreadCount = {{ $unread }};
 
-    function viewMessage(id, name, email, message, date, isRead) {
-        // Populate modal
+    function openContactReplyFromList(payload) {
+        viewMessage(payload);
+        setTimeout(() => document.getElementById('msg-modal-reply-input')?.focus(), 80);
+    }
+
+    function viewMessage(payload) {
+        const { id, name, email, message, date, isRead, replyMessage, repliedAt, replyUrl } = payload;
         document.getElementById('msg-modal-name').textContent  = name;
         document.getElementById('msg-modal-email').textContent = email;
         document.getElementById('msg-modal-body').textContent  = message;
         document.getElementById('msg-modal-date').textContent  = date;
+        document.getElementById('msg-modal-reply-form').action = replyUrl;
+        document.getElementById('msg-modal-reply-input').value = '';
+
+        const prevWrap = document.getElementById('msg-modal-prev-reply-wrap');
+        if (replyMessage) {
+            document.getElementById('msg-modal-prev-reply-meta').textContent = `Replied via Gmail ${repliedAt ? 'on ' + repliedAt : ''}`;
+            document.getElementById('msg-modal-prev-reply-body').textContent = replyMessage;
+            prevWrap.classList.remove('hidden');
+        } else {
+            prevWrap.classList.add('hidden');
+        }
 
         // Show modal
         const modal = document.getElementById('msg-modal');

@@ -407,6 +407,28 @@
                         </div>
                     </div>
                     
+                    <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+                        <div>
+                            <p class="text-xs font-bold text-gray-700 uppercase tracking-wider">Change Account Password <span class="text-gray-400 normal-case font-normal">(Optional)</span></p>
+                            <p class="text-[11px] text-gray-500 mt-0.5">Leave blank to keep the technician's current login password. Min 8 characters if changing.</p>
+                        </div>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-semibold text-gray-600 mb-1">New Password</label>
+                                <input type="password" name="password" minlength="8" autocomplete="new-password"
+                                       placeholder="Enter new password"
+                                       class="form-input" style="padding-left:0.9rem;">
+                                @error('password') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-gray-600 mb-1">Confirm Password</label>
+                                <input type="password" name="password_confirmation" minlength="8" autocomplete="new-password"
+                                       placeholder="Re-enter password"
+                                       class="form-input" style="padding-left:0.9rem;">
+                            </div>
+                        </div>
+                    </div>
+
                     <!-- Action Buttons -->
                     <div class="flex gap-3 pt-4 border-t border-gray-100">
                         <a href="{{ route('technicians.show', $technician->id) }}" 

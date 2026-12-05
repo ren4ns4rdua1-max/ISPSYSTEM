@@ -5,11 +5,17 @@
 
 @section('styles')
 @media print {
+    @page { margin: 8mm; }
     * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-    body > * { display: none !important; }
-    #invoice-print-area { display: block !important; position: static !important; }
+    html, body { margin: 0 !important; padding: 0 !important; background: #ffffff !important; }
+    body > *:not(#invoice-print-area) { display: none !important; }
+    #invoice-print-area { display: block !important; position: static !important; width: 100% !important; break-inside: avoid; page-break-inside: avoid; }
 }
 #invoice-print-area { display: none; }
+@endsection
+
+@section('print-area')
+<div id="invoice-print-area"></div>
 @endsection
 
 @section('content')
@@ -154,131 +160,227 @@
 @endforeach
 </div>
 
-{{-- Hidden printable invoice area --}}
-<div id="invoice-print-area">
-    {{-- Populated dynamically by JS --}}
-</div>
-
 {{-- Invoice data embedded as JSON for JS --}}
 <script>
 const INVOICES = {
     @foreach($client->billings as $bill)
+    @php
+        $latestPay = $bill->payments->where('approval_status', 'approved')->sortByDesc('payment_date')->first()
+            ?? $bill->payments->sortByDesc('id')->first();
+        $billMonthLabel = $bill->billing_date ? $bill->billing_date->format('F Y') : 'N/A';
+        $methodLabel = $latestPay?->payment_method_label
+            ?? ($bill->payment_method ? ucwords(str_replace('_', ' ', $bill->payment_method)) : '');
+        $refLabel = $latestPay?->payment_reference ?: ($bill->payment_reference ?? '');
+        $payList = $bill->payments->sortByDesc('id')->values()->map(fn($p) => [
+            'receipt_number'  => $p->receipt_number,
+            'payment_date'    => $p->payment_date ? $p->payment_date->format('F d, Y') : 'N/A',
+            'method'          => $p->payment_method_label,
+            'reference'       => $p->payment_reference ?? '',
+            'amount'          => number_format($p->amount, 2),
+            'approval_status' => ucfirst($p->approval_status ?? 'approved'),
+        ])->all();
+    @endphp
     {{ $bill->id }}: {
-        invoice_number: "{{ $bill->invoice_number }}",
-        billing_date:   "{{ $bill->billing_date->format('F d, Y') }}",
-        due_date:       "{{ $bill->due_date->format('F d, Y') }}",
-        billing_type:   "{{ ucfirst($bill->billing_type) }}",
-        status:         "{{ $bill->status_color['label'] }}",
-        status_color:   "{{ $bill->status === 'paid' ? '#059669' : ($bill->status === 'overdue' ? '#dc2626' : '#d97706') }}",
-        amount:         "{{ number_format($bill->amount, 2) }}",
-        tax_amount:     "{{ number_format($bill->tax_amount, 2) }}",
-        discount:       "{{ number_format($bill->discount_amount, 2) }}",
-        penalty:        "{{ number_format((float) ($bill->penalty_amount ?? 0), 2) }}",
-        total:          "{{ number_format($bill->total_amount, 2) }}",
-        plan:           "{{ $bill->subscriptionRate->plan_name ?? 'N/A' }}",
-        notes:          "{{ addslashes($bill->notes ?? '') }}",
-        paid_date:      "{{ $bill->paid_date ? $bill->paid_date->format('F d, Y') : '' }}",
-        client_name:    "{{ addslashes($client->name) }}",
-        client_address: "{{ addslashes($client->address ?? '') }}",
-        client_phone:   "{{ addslashes($client->phone_number ?? '') }}",
-        client_email:   "{{ addslashes($client->email ?? '') }}",
-        account_no:     "{{ str_pad($client->id, 6, '0', STR_PAD_LEFT) }}",
+        invoice_number:    @json($bill->invoice_number),
+        billing_month:     @json($billMonthLabel),
+        billing_date:      @json($bill->billing_date ? $bill->billing_date->format('F d, Y') : 'N/A'),
+        due_date:          @json($bill->due_date ? $bill->due_date->format('F d, Y') : 'N/A'),
+        billing_type:      @json(ucfirst($bill->billing_type)),
+        status:            @json($bill->status_color['label']),
+        status_raw:        @json($bill->status),
+        status_color:      @json($bill->status === 'paid' ? '#059669' : ($bill->status === 'overdue' ? '#dc2626' : '#d97706')),
+        amount:            "{{ number_format($bill->amount, 2) }}",
+        tax_amount:        "{{ number_format($bill->tax_amount, 2) }}",
+        discount:          "{{ number_format($bill->discount_amount, 2) }}",
+        penalty:           "{{ number_format((float) ($bill->penalty_amount ?? 0), 2) }}",
+        total:             "{{ number_format($bill->total_amount, 2) }}",
+        plan:              @json($bill->subscriptionRate->plan_name ?? ($client->subscriptionRate->plan_name ?? 'N/A')),
+        speed:             @json($bill->subscriptionRate->speed ?? ($client->subscriptionRate->speed ?? '')),
+        notes:             @json($bill->notes ?? ''),
+        paid_date:         @json($bill->paid_date ? $bill->paid_date->format('F d, Y') : ''),
+        payment_method:    @json($methodLabel),
+        payment_reference: @json($refLabel),
+        receipt_number:    @json($latestPay?->receipt_number ?? ''),
+        payments:          @json($payList),
+        client_name:       @json($client->name),
+        pppoe_name:        @json($client->pppoe_name ?? ''),
+        client_address:    @json($client->address ?? ''),
+        barangay:          @json($client->barangay ?? ''),
+        nap_box:           @json($client->nap_box ?? ''),
+        client_phone:      @json($client->phone_number ?? ''),
+        client_email:      @json($client->email ?? ''),
+        account_no:        "{{ str_pad($client->id, 6, '0', STR_PAD_LEFT) }}",
     },
     @endforeach
 };
 
-const APP_NAME = "{{ config('app.name') }}";
+const APP_NAME = @json(config('app.name'));
+const PRINTED_AT = "{{ now()->format('F d, Y h:i A') }}";
+
+function escHtml(v) {
+    return String(v ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
 
 function printInvoice(id) {
     const inv = INVOICES[id];
     if (!inv) return;
 
-    const statusBg = inv.status === 'Paid' ? '#dcfce7' : (inv.status === 'Overdue' ? '#fee2e2' : '#fef3c7');
+    const isPaid = inv.status_raw === 'paid';
+    const statusBg = isPaid ? '#dcfce7' : (inv.status_raw === 'overdue' ? '#fee2e2' : '#fef3c7');
+    const paidDetailParts = [];
+    if (inv.payment_method) paidDetailParts.push(`via ${escHtml(inv.payment_method)}`);
+    if (inv.paid_date) paidDetailParts.push(`on ${escHtml(inv.paid_date)}`);
+    const paidDetailSuffix = paidDetailParts.length ? ` ${paidDetailParts.join(' ')}` : '';
+    const refSentence = [
+        inv.receipt_number ? `Official Receipt #: ${escHtml(inv.receipt_number)}` : '',
+        inv.payment_reference ? `Reference #: ${escHtml(inv.payment_reference)}` : '',
+    ].filter(Boolean).join(' | ');
+
+        const statementBox = isPaid
+            ? `<div style="background:#f0fdf4;border:1px solid #86efac;border-radius:10px;padding:10px 14px;margin-bottom:10px;">
+                <p style="font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.1em;color:#047857;margin:0 0 3px;">Payment Confirmation Statement</p>
+                <p style="font-size:11.5px;line-height:1.45;color:#064e3b;margin:0;">
+                    This statement confirms that <strong>${escHtml(inv.client_name)}</strong> (Account #${escHtml(inv.account_no)}) has <strong>successfully paid</strong> the internet subscription bill for the month of <strong>${escHtml(inv.billing_month)}</strong> (${escHtml(inv.plan)}${inv.speed ? ' — ' + escHtml(inv.speed) : ''}, Invoice #${escHtml(inv.invoice_number)}) in the amount of <strong>₱${escHtml(inv.total)}</strong>${paidDetailSuffix}.
+                </p>
+                ${refSentence ? `<p style="font-size:10px;color:#047857;font-weight:700;margin:4px 0 0;">${refSentence}</p>` : ''}
+           </div>`
+            : `<div style="background:${inv.status_raw === 'overdue' ? '#fef2f2' : '#fffbeb'};border:1px solid ${inv.status_raw === 'overdue' ? '#fca5a5' : '#fde68a'};border-radius:10px;padding:10px 14px;margin-bottom:10px;">
+                <p style="font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.1em;color:${inv.status_raw === 'overdue' ? '#b91c1c' : '#b45309'};margin:0 0 3px;">Billing Statement Notice — ${escHtml(inv.status)}</p>
+                <p style="font-size:11.5px;line-height:1.45;color:#1e293b;margin:0;">
+                    This billing statement is issued to <strong>${escHtml(inv.client_name)}</strong> (Account #${escHtml(inv.account_no)}) for the billing month of <strong>${escHtml(inv.billing_month)}</strong> (${escHtml(inv.plan)}, Invoice #${escHtml(inv.invoice_number)}), with a total balance of <strong>₱${escHtml(inv.total)}</strong> due on <strong>${escHtml(inv.due_date)}</strong>.
+                </p>
+           </div>`;
+
+    const paymentsHtml = (inv.payments && inv.payments.length > 0)
+        ? `<div style="margin-bottom:10px;">
+                <p style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.1em;color:#64748b;margin:0 0 4px;">Payment Transaction Record</p>
+                <table style="width:100%;border-collapse:collapse;font-size:10.5px;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;">
+                    <thead>
+                        <tr style="background:#f8fafc;">
+                            <th style="padding:5px 8px;text-align:left;color:#475569;">Receipt #</th>
+                            <th style="padding:5px 8px;text-align:left;color:#475569;">Date</th>
+                            <th style="padding:5px 8px;text-align:left;color:#475569;">Method / Ref</th>
+                            <th style="padding:5px 8px;text-align:left;color:#475569;">Status</th>
+                            <th style="padding:5px 8px;text-align:right;color:#475569;">Amount</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${inv.payments.map(p => `
+                        <tr style="border-top:1px solid #e2e8f0;">
+                            <td style="padding:4px 8px;font-weight:700;color:#0f172a;">${escHtml(p.receipt_number)}</td>
+                            <td style="padding:4px 8px;color:#475569;">${escHtml(p.payment_date)}</td>
+                            <td style="padding:4px 8px;color:#475569;">${escHtml(p.method)}${p.reference ? ` (${escHtml(p.reference)})` : ''}</td>
+                            <td style="padding:4px 8px;color:#059669;font-weight:700;">${escHtml(p.approval_status)}</td>
+                            <td style="padding:4px 8px;text-align:right;font-weight:700;color:#0f172a;">₱${escHtml(p.amount)}</td>
+                        </tr>`).join('')}
+                    </tbody>
+                </table>
+           </div>`
+        : '';
 
     document.getElementById('invoice-print-area').innerHTML = `
-    <div style="font-family:'Segoe UI',Arial,sans-serif;max-width:680px;margin:0 auto;padding:40px 48px;color:#1e293b;">
+    <div style="font-family:'Segoe UI',Arial,sans-serif;max-width:740px;margin:0 auto;padding:12px 18px;color:#1e293b;break-inside:avoid;page-break-inside:avoid;">
 
         <!-- Header -->
-        <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:32px;">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:10px;">
             <div>
-                <h1 style="font-size:26px;font-weight:800;color:#0f172a;margin:0 0 4px;">${APP_NAME}</h1>
-                <p style="font-size:12px;color:#64748b;margin:0;">Internet Service Provider</p>
+                <h1 style="font-size:20px;font-weight:800;color:#0f172a;margin:0 0 2px;">${escHtml(APP_NAME)}</h1>
+                <p style="font-size:11px;color:#64748b;margin:0;">Internet Service Provider — Detailed Billing Invoice & Statement</p>
+                <p style="font-size:11px;color:#0f172a;font-weight:700;margin:3px 0 0;">Billing Month Covered: ${escHtml(inv.billing_month)}</p>
             </div>
             <div style="text-align:right;">
-                <div style="font-size:22px;font-weight:800;color:#dc2626;margin-bottom:4px;">INVOICE</div>
-                <div style="font-size:14px;font-weight:700;color:#0f172a;">${inv.invoice_number}</div>
-                <div style="display:inline-block;margin-top:6px;padding:4px 14px;border-radius:20px;font-size:11px;font-weight:700;background:${statusBg};color:${inv.status_color};">${inv.status}</div>
+                <div style="font-size:16px;font-weight:800;color:#dc2626;margin-bottom:2px;">BILLING INVOICE</div>
+                <div style="font-size:13px;font-weight:700;color:#0f172a;">${escHtml(inv.invoice_number)}</div>
+                <div style="display:inline-block;margin-top:4px;padding:3px 10px;border-radius:20px;font-size:10px;font-weight:700;background:${statusBg};color:${inv.status_color};">${escHtml(inv.status)}</div>
             </div>
         </div>
 
         <!-- Divider -->
-        <div style="height:2px;background:linear-gradient(90deg,#dc2626,#f87171,transparent);margin-bottom:28px;border-radius:2px;"></div>
+        <div style="height:2px;background:linear-gradient(90deg,#dc2626,#f87171,transparent);margin-bottom:10px;border-radius:2px;"></div>
+
+        ${statementBox}
 
         <!-- Bill To + Details -->
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-bottom:28px;">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:10px 14px;">
             <div>
-                <p style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.1em;color:#94a3b8;margin:0 0 8px;">Bill To</p>
-                <p style="font-size:14px;font-weight:700;color:#0f172a;margin:0 0 3px;">${inv.client_name}</p>
-                <p style="font-size:12px;color:#64748b;margin:0 0 2px;">Account #: ${inv.account_no}</p>
-                ${inv.client_address ? `<p style="font-size:12px;color:#64748b;margin:0 0 2px;">${inv.client_address}</p>` : ''}
-                ${inv.client_phone   ? `<p style="font-size:12px;color:#64748b;margin:0 0 2px;">${inv.client_phone}</p>` : ''}
-                ${inv.client_email   ? `<p style="font-size:12px;color:#64748b;margin:0;">${inv.client_email}</p>` : ''}
+                <p style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.1em;color:#64748b;margin:0 0 4px;">Subscriber Information</p>
+                <p style="font-size:12.5px;font-weight:700;color:#0f172a;margin:0 0 2px;">${escHtml(inv.client_name)}</p>
+                <p style="font-size:11px;color:#475569;margin:0 0 1px;"><strong>Account #:</strong> ${escHtml(inv.account_no)}</p>
+                ${inv.pppoe_name     ? `<p style="font-size:11px;color:#475569;margin:0 0 1px;"><strong>PPPoE Username:</strong> ${escHtml(inv.pppoe_name)}</p>` : ''}
+                ${inv.barangay       ? `<p style="font-size:11px;color:#475569;margin:0 0 1px;"><strong>Barangay:</strong> ${escHtml(inv.barangay)}${inv.nap_box ? ` (NAP: ${escHtml(inv.nap_box)})` : ''}</p>` : ''}
+                ${inv.client_address ? `<p style="font-size:11px;color:#475569;margin:0 0 1px;"><strong>Address:</strong> ${escHtml(inv.client_address)}</p>` : ''}
+                ${inv.client_phone   ? `<p style="font-size:11px;color:#475569;margin:0 0 1px;"><strong>Contact:</strong> ${escHtml(inv.client_phone)}</p>` : ''}
+                ${inv.client_email   ? `<p style="font-size:11px;color:#475569;margin:0;"><strong>Email:</strong> ${escHtml(inv.client_email)}</p>` : ''}
             </div>
             <div>
-                <p style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.1em;color:#94a3b8;margin:0 0 8px;">Invoice Details</p>
-                <table style="font-size:12px;width:100%;border-collapse:collapse;">
-                    <tr><td style="padding:2px 0;color:#64748b;width:110px;">Billing Date</td><td style="font-weight:600;color:#0f172a;">${inv.billing_date}</td></tr>
-                    <tr><td style="padding:2px 0;color:#64748b;">Due Date</td><td style="font-weight:600;color:#0f172a;">${inv.due_date}</td></tr>
-                    <tr><td style="padding:2px 0;color:#64748b;">Type</td><td style="font-weight:600;color:#0f172a;">${inv.billing_type}</td></tr>
-                    <tr><td style="padding:2px 0;color:#64748b;">Plan</td><td style="font-weight:600;color:#0f172a;">${inv.plan}</td></tr>
-                    ${inv.paid_date ? `<tr><td style="padding:2px 0;color:#64748b;">Paid On</td><td style="font-weight:600;color:#059669;">${inv.paid_date}</td></tr>` : ''}
+                <p style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.1em;color:#64748b;margin:0 0 4px;">Statement Details</p>
+                <table style="font-size:11px;width:100%;border-collapse:collapse;">
+                    <tr><td style="padding:1.5px 0;color:#64748b;width:110px;">Billing Month</td><td style="font-weight:700;color:#0f172a;">${escHtml(inv.billing_month)}</td></tr>
+                    <tr><td style="padding:1.5px 0;color:#64748b;">Billing Date</td><td style="font-weight:600;color:#0f172a;">${escHtml(inv.billing_date)}</td></tr>
+                    <tr><td style="padding:1.5px 0;color:#64748b;">Due Date</td><td style="font-weight:600;color:#0f172a;">${escHtml(inv.due_date)}</td></tr>
+                    <tr><td style="padding:1.5px 0;color:#64748b;">Billing Type</td><td style="font-weight:600;color:#0f172a;">${escHtml(inv.billing_type)}</td></tr>
+                    <tr><td style="padding:1.5px 0;color:#64748b;">Service Plan</td><td style="font-weight:600;color:#0f172a;">${escHtml(inv.plan)}${inv.speed ? ` (${escHtml(inv.speed)})` : ''}</td></tr>
+                    ${inv.paid_date ? `<tr><td style="padding:1.5px 0;color:#64748b;">Paid Date</td><td style="font-weight:700;color:#059669;">${escHtml(inv.paid_date)}</td></tr>` : ''}
+                    ${inv.payment_method ? `<tr><td style="padding:1.5px 0;color:#64748b;">Method</td><td style="font-weight:600;color:#0f172a;">${escHtml(inv.payment_method)}</td></tr>` : ''}
+                    ${inv.receipt_number ? `<tr><td style="padding:1.5px 0;color:#64748b;">Receipt #</td><td style="font-weight:600;color:#0f172a;">${escHtml(inv.receipt_number)}</td></tr>` : ''}
+                    ${inv.payment_reference ? `<tr><td style="padding:1.5px 0;color:#64748b;">Reference #</td><td style="font-weight:600;color:#0f172a;">${escHtml(inv.payment_reference)}</td></tr>` : ''}
                 </table>
             </div>
         </div>
 
         <!-- Line Items -->
-        <table style="width:100%;border-collapse:collapse;margin-bottom:20px;">
+        <table style="width:100%;border-collapse:collapse;margin-bottom:10px;border:1px solid #e2e8f0;font-size:11.5px;">
             <thead>
                 <tr style="background:#f8fafc;">
-                    <th style="padding:10px 14px;text-align:left;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:#64748b;">Description</th>
-                    <th style="padding:10px 14px;text-align:right;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:#64748b;">Amount</th>
+                    <th style="padding:6px 10px;text-align:left;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:#64748b;">Description</th>
+                    <th style="padding:6px 10px;text-align:right;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:#64748b;">Amount</th>
                 </tr>
             </thead>
             <tbody>
-                <tr style="border-top:1px solid #f1f5f9;">
-                    <td style="padding:12px 14px;font-size:13px;color:#0f172a;">Internet Service — ${inv.plan}</td>
-                    <td style="padding:12px 14px;text-align:right;font-size:13px;font-weight:600;color:#0f172a;">₱${inv.amount}</td>
+                <tr style="border-top:1px solid #e2e8f0;">
+                    <td style="padding:6px 10px;color:#0f172a;">
+                        <strong>Monthly Internet Service — ${escHtml(inv.plan)}</strong>
+                        <span style="font-size:10.5px;color:#64748b;margin-left:6px;">(${escHtml(inv.billing_month)}${inv.speed ? ` · ${escHtml(inv.speed)}` : ''})</span>
+                    </td>
+                    <td style="padding:6px 10px;text-align:right;font-weight:600;color:#0f172a;">₱${escHtml(inv.amount)}</td>
                 </tr>
                 ${parseFloat(inv.tax_amount.replace(/,/g,'')) > 0 ? `
                 <tr style="border-top:1px solid #f1f5f9;">
-                    <td style="padding:12px 14px;font-size:13px;color:#64748b;">Tax</td>
-                    <td style="padding:12px 14px;text-align:right;font-size:13px;color:#64748b;">₱${inv.tax_amount}</td>
+                    <td style="padding:5px 10px;color:#64748b;">Applicable Tax / VAT</td>
+                    <td style="padding:5px 10px;text-align:right;color:#64748b;">₱${escHtml(inv.tax_amount)}</td>
                 </tr>` : ''}
                 ${parseFloat(inv.discount.replace(/,/g,'')) > 0 ? `
                 <tr style="border-top:1px solid #f1f5f9;">
-                    <td style="padding:12px 14px;font-size:13px;color:#64748b;">Discount</td>
-                    <td style="padding:12px 14px;text-align:right;font-size:13px;color:#059669;">−₱${inv.discount}</td>
+                    <td style="padding:5px 10px;color:#059669;">Promotional / Billing Discount</td>
+                    <td style="padding:5px 10px;text-align:right;color:#059669;font-weight:600;">−₱${escHtml(inv.discount)}</td>
                 </tr>` : ''}
                 ${parseFloat((inv.penalty || '0').replace(/,/g,'')) > 0 ? `
                 <tr style="border-top:1px solid #f1f5f9;">
-                    <td style="padding:12px 14px;font-size:13px;color:#dc2626;font-weight:700;">Delayed Payment Extra Penalty</td>
-                    <td style="padding:12px 14px;text-align:right;font-size:13px;color:#dc2626;font-weight:700;">+₱${inv.penalty}</td>
+                    <td style="padding:5px 10px;color:#dc2626;font-weight:700;">Delayed Payment Extra Penalty</td>
+                    <td style="padding:5px 10px;text-align:right;color:#dc2626;font-weight:700;">+₱${escHtml(inv.penalty)}</td>
                 </tr>` : ''}
             </tbody>
         </table>
 
+        ${paymentsHtml}
+
         <!-- Total -->
-        <div style="background:linear-gradient(135deg,#0f172a,#1e293b);border-radius:14px;padding:16px 20px;display:flex;justify-content:space-between;align-items:center;margin-bottom:28px;">
-            <span style="color:rgba(255,255,255,.7);font-size:13px;font-weight:600;">Total Amount Due</span>
-            <span style="color:white;font-size:24px;font-weight:800;">₱${inv.total}</span>
+        <div style="background:linear-gradient(135deg,#0f172a,#1e293b);border-radius:10px;padding:10px 16px;display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+            <span style="color:rgba(255,255,255,.85);font-size:12px;font-weight:600;">${isPaid ? 'Total Amount Paid' : 'Total Amount Due'}</span>
+            <span style="color:white;font-size:20px;font-weight:800;">₱${escHtml(inv.total)}</span>
         </div>
 
-        ${inv.notes ? `<div style="background:#f8fafc;border-radius:12px;padding:14px 16px;margin-bottom:24px;"><p style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:#94a3b8;margin:0 0 4px;">Notes</p><p style="font-size:12px;color:#475569;margin:0;">${inv.notes}</p></div>` : ''}
+        ${inv.notes ? `<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:7px 12px;margin-bottom:10px;"><p style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:#64748b;margin:0 0 2px;">Statement Notes</p><p style="font-size:11px;color:#475569;margin:0;">${escHtml(inv.notes)}</p></div>` : ''}
 
         <!-- Footer -->
-        <div style="border-top:1px solid #f1f5f9;padding-top:20px;text-align:center;">
-            <p style="font-size:11px;color:#94a3b8;margin:0 0 4px;">Thank you for choosing ${APP_NAME}!</p>
-            <p style="font-size:10px;color:#cbd5e1;margin:0;">This is a computer-generated invoice. For questions, please contact our support team.</p>
+        <div style="border-top:1px solid #e2e8f0;padding-top:8px;text-align:center;">
+            <p style="font-size:10px;color:#64748b;margin:0 0 2px;">Thank you for choosing ${escHtml(APP_NAME)}! Printed on ${PRINTED_AT}.</p>
+            <p style="font-size:9.5px;color:#94a3b8;margin:0;">This is an official computer-generated billing invoice and payment statement. For inquiries, contact our support team.</p>
         </div>
     </div>`;
 

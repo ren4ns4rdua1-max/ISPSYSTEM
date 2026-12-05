@@ -119,6 +119,8 @@
     </main>
 </div>
 
+@yield('print-area')
+
 @yield('scripts')
 </body>
 </html>

@@ -293,6 +293,11 @@
                 </button>
             </div>
         @endif
+        @if ($errors->any())
+            <div class="px-5 py-3.5 rounded-xl border bg-red-50 border-red-200 text-red-800 text-sm font-semibold">
+                {{ $errors->first() }}
+            </div>
+        @endif
 
         <!-- Top Controls Bar -->
         <div class="flex items-center justify-between gap-4 flex-wrap">
@@ -369,7 +374,7 @@
                                             </div>
                                             <div>
                                                 <p class="text-sm font-semibold text-gray-900">{{ $user->name }}</p>
-                                                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full {{ $user->role === 'admin' ? 'bg-red-100 text-red-600' : 'bg-blue-100 text-blue-600' }}">{{ ucfirst($user->role) }}</span>
+                                                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full {{ $user->role === 'admin' ? 'bg-red-100 text-red-600' : ($user->role === 'client' ? 'bg-emerald-100 text-emerald-700' : 'bg-blue-100 text-blue-600') }}">{{ ucfirst($user->role) }}</span>
                                             </div>
                                         </div>
                                     </td>
@@ -383,8 +388,8 @@
                                     </td>
                                     <td class="px-6 py-4 whitespace-nowrap">
                                         <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold
-                                            {{ $user->role === 'admin' ? 'bg-red-100 text-red-700' : 'bg-blue-100 text-blue-700' }}">
-                                            <div class="w-1.5 h-1.5 rounded-full {{ $user->role === 'admin' ? 'bg-red-500' : 'bg-blue-500' }}"></div>
+                                            {{ $user->role === 'admin' ? 'bg-red-100 text-red-700' : ($user->role === 'client' ? 'bg-emerald-100 text-emerald-700' : 'bg-blue-100 text-blue-700') }}">
+                                            <div class="w-1.5 h-1.5 rounded-full {{ $user->role === 'admin' ? 'bg-red-500' : ($user->role === 'client' ? 'bg-emerald-500' : 'bg-blue-500') }}"></div>
                                             {{ ucfirst($user->role) }}
                                         </span>
                                     </td>
@@ -396,6 +401,12 @@
                                     </td>
                                     <td class="px-6 py-4 whitespace-nowrap text-right">
                                         <div class="flex items-center justify-end gap-2">
+                                            <button type="button"
+                                                    onclick="openUserPasswordModal({{ $user->id }}, '{{ addslashes($user->name) }}', '{{ ucfirst($user->role) }}')"
+                                                    class="action-btn inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-semibold rounded-lg transition-all hover:shadow-sm"
+                                                    style="color:#b45309;background:#fffbeb;border:1px solid #fde68a;">
+                                                Password
+                                            </button>
                                             <a href="{{ route('users.edit', $user->id) }}"
                                                class="action-btn inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[12px] font-semibold rounded-lg transition-all hover:shadow-sm"
                                                style="color:#2563eb;background:#eff6ff;border:1px solid #bfdbfe;">
@@ -478,6 +489,38 @@
     </main>
 </div>
 
+<!-- ===================== USER PASSWORD MODAL ===================== -->
+<div id="user-password-modal" class="fixed inset-0 z-50 items-center justify-center" style="background:rgba(0,0,0,0.6);backdrop-filter:blur(4px);display:none;" onclick="if(event.target===this)closeUserPasswordModal()">
+    <div class="modal-content bg-white rounded-2xl shadow-2xl p-6 mx-4 w-full max-w-md">
+        <div class="flex items-start justify-between mb-4">
+            <div>
+                <h3 class="font-display font-bold text-gray-900 text-lg">Change Account Password</h3>
+                <p class="text-gray-500 text-xs mt-1">Updating login password for <strong id="upw-user-name" class="text-gray-800"></strong> (<span id="upw-user-role"></span>).</p>
+            </div>
+            <button type="button" onclick="closeUserPasswordModal()" class="text-gray-400 hover:text-gray-600">✕</button>
+        </div>
+        <form id="user-password-form" method="POST" class="space-y-4">
+            @csrf
+            <div>
+                <label class="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-1">New Password (min 8 chars)</label>
+                <input type="password" name="password" required minlength="8" autocomplete="new-password"
+                       placeholder="Enter new password"
+                       class="w-full text-sm bg-gray-50 rounded-xl px-3.5 py-2.5 border border-gray-200 focus:outline-none focus:ring-2 focus:ring-red-300"/>
+            </div>
+            <div>
+                <label class="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-1">Confirm New Password</label>
+                <input type="password" name="password_confirmation" required minlength="8" autocomplete="new-password"
+                       placeholder="Re-enter new password"
+                       class="w-full text-sm bg-gray-50 rounded-xl px-3.5 py-2.5 border border-gray-200 focus:outline-none focus:ring-2 focus:ring-red-300"/>
+            </div>
+            <div class="flex gap-3 pt-2">
+                <button type="button" onclick="closeUserPasswordModal()" class="flex-1 px-4 py-2.5 text-sm font-semibold text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-xl">Cancel</button>
+                <button type="submit" class="flex-1 px-4 py-2.5 text-sm font-semibold text-white rounded-xl" style="background:linear-gradient(135deg,#dc2626,#b91c1c);">Update Password</button>
+            </div>
+        </form>
+    </div>
+</div>
+
 <!-- ===================== DELETE MODAL ===================== -->
 <div id="delete-modal" class="fixed inset-0 z-50 items-center justify-center" style="background:rgba(0,0,0,0.6);backdrop-filter:blur(4px);display:none;">
     <div class="modal-content bg-white rounded-2xl shadow-2xl p-6 mx-4 w-full max-w-sm">
@@ -522,6 +565,15 @@
     }
     function closeModal() {
         document.getElementById('delete-modal').style.display = 'none';
+    }
+    function openUserPasswordModal(userId, userName, userRole) {
+        document.getElementById('upw-user-name').textContent = userName;
+        document.getElementById('upw-user-role').textContent = userRole;
+        document.getElementById('user-password-form').action = '/users/' + userId + '/password';
+        document.getElementById('user-password-modal').style.display = 'flex';
+    }
+    function closeUserPasswordModal() {
+        document.getElementById('user-password-modal').style.display = 'none';
     }
     document.getElementById('delete-modal').addEventListener('click', function(e) {
         if (e.target === this) closeModal();

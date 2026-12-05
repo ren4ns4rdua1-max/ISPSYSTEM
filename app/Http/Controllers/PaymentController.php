@@ -217,7 +217,7 @@ class PaymentController extends Controller
      */
     public function show(Payment $payment): View
     {
-        $payment->load(['client', 'billing', 'user']);
+        $payment->load(['client', 'billing.subscriptionRate', 'user']);
         return view('payments.show', compact('payment'));
     }
 

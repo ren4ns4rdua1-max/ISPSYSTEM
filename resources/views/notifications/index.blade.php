@@ -292,6 +292,15 @@
                             </a>
                         </div>
                         @endif
+
+                        @if($notification->data && isset($notification->data['ticket_id']))
+                        <div class="mt-3">
+                            <a href="{{ route('admin.support-tickets.show', $notification->data['ticket_id']) }}" class="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 hover:text-blue-800 transition-all">
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
+                                View Ticket #{{ $notification->data['ticket_id'] }}
+                            </a>
+                        </div>
+                        @endif
                         
                         {{-- Show photo proof if uploaded --}}
 
@@ -317,6 +326,47 @@
                                 <span class="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full">
                                     ✓ Account {{ $deactClient->status_label }}
                                 </span>
+                            @endif
+                        </div>
+                        @endif
+
+                        @if($notification->type === 'contact_message')
+                        @php
+                            $contactMsgId = $notification->data['contact_message_id'] ?? null;
+                            $contactMsg = $contactMsgId ? \App\Models\ContactMessage::find($contactMsgId) : null;
+                            $replyPayload = $contactMsg ? [
+                                'id' => $contactMsg->id,
+                                'name' => $contactMsg->name,
+                                'email' => $contactMsg->email,
+                                'message' => $contactMsg->message,
+                                'reply_url' => route('contact.reply', $contactMsg->id),
+                            ] : null;
+                        @endphp
+                        <div class="mt-3 space-y-2">
+                            @if($contactMsg)
+                                <div class="text-xs text-gray-600 bg-slate-50 border border-slate-200 rounded-xl p-3">
+                                    <p class="font-semibold text-gray-800 mb-1">From: {{ $contactMsg->name }} (<span class="text-blue-600">{{ $contactMsg->email }}</span>)</p>
+                                    <p class="whitespace-pre-wrap">{{ $contactMsg->message }}</p>
+                                </div>
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <button type="button"
+                                            onclick='openContactReplyModal(@json($replyPayload))'
+                                            class="inline-flex items-center gap-1.5 text-xs font-bold text-white px-3.5 py-2 rounded-xl shadow-sm hover:shadow-md transition-all"
+                                            style="background:linear-gradient(135deg,#059669,#047857);">
+                                        ✉ Reply via Gmail
+                                    </button>
+                                    <a href="{{ route('contact.index') }}"
+                                       class="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 px-3 py-2 rounded-xl">
+                                        Open Messages
+                                    </a>
+                                    @if($contactMsg->replied_at)
+                                        <span class="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full">
+                                            ✓ Replied {{ $contactMsg->replied_at->format('M j, g:i A') }}
+                                        </span>
+                                    @endif
+                                </div>
+                            @elseif(!empty($notification->data['email']))
+                                <p class="text-xs text-gray-500">Client Email: <span class="font-semibold text-gray-700">{{ $notification->data['email'] }}</span></p>
                             @endif
                         </div>
                         @endif
@@ -605,5 +655,49 @@ function openDeactivateAssignModal(billingId, clientName, invoiceNum) {
 }
 function closeDeactivateAssignModal() {
     document.getElementById('deactivate-assign-modal').style.display = 'none';
+}
+</script>
+
+<!-- Reply to Client Contact Message via Gmail Modal -->
+<div id="contact-reply-modal" class="fixed inset-0 z-[75] items-center justify-center" style="background:rgba(0,0,0,0.65);backdrop-filter:blur(4px);display:none;" onclick="if(event.target===this)closeContactReplyModal()">
+    <div class="bg-white rounded-2xl shadow-2xl p-6 mx-4 w-full max-w-lg" style="animation:modalPop .25s cubic-bezier(0.2,0.9,0.4,1.1) both;">
+        <div class="flex items-start justify-between mb-4">
+            <div>
+                <h3 class="font-display font-bold text-gray-900 text-lg">Reply to Client via Gmail</h3>
+                <p class="text-gray-500 text-xs mt-1">Sending to: <strong id="reply-modal-to" class="text-emerald-700"></strong></p>
+            </div>
+            <button type="button" onclick="closeContactReplyModal()" class="text-gray-400 hover:text-gray-600 text-lg leading-none">&times;</button>
+        </div>
+        <div class="mb-4 bg-gray-50 border border-gray-200 rounded-xl p-3">
+            <p class="text-[11px] font-bold text-gray-500 uppercase mb-1">Client Message</p>
+            <p id="reply-modal-orig" class="text-xs text-gray-700 whitespace-pre-wrap"></p>
+        </div>
+        <form id="contact-reply-form" method="POST" class="space-y-4">
+            @csrf
+            <div>
+                <label class="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-1">Email Subject</label>
+                <input type="text" name="subject" id="reply-modal-subject" value="Re: Your Support Inquiry — {{ config('app.name') }}" class="w-full text-sm bg-gray-50 rounded-xl px-3 py-2.5 border border-gray-200 focus:outline-none focus:ring-2 focus:ring-emerald-400">
+            </div>
+            <div>
+                <label class="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-1">Reply Message <span class="text-red-500">*</span></label>
+                <textarea name="reply_message" id="reply-modal-body" rows="4" required placeholder="Write your helpful reply to be sent to the client's Gmail..." class="w-full text-sm bg-gray-50 rounded-xl px-3 py-2.5 border border-gray-200 focus:outline-none focus:ring-2 focus:ring-emerald-400"></textarea>
+            </div>
+            <div class="flex gap-3 pt-1">
+                <button type="button" onclick="closeContactReplyModal()" class="flex-1 px-4 py-2.5 text-sm font-semibold text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-xl">Cancel</button>
+                <button type="submit" class="flex-1 px-4 py-2.5 text-sm font-bold text-white rounded-xl shadow-md" style="background:linear-gradient(135deg,#059669,#047857);">Send Reply to Gmail</button>
+            </div>
+        </form>
+    </div>
+</div>
+<script>
+function openContactReplyModal(payload) {
+    document.getElementById('reply-modal-to').textContent = `${payload.name} (${payload.email})`;
+    document.getElementById('reply-modal-orig').textContent = payload.message || '';
+    document.getElementById('reply-modal-body').value = '';
+    document.getElementById('contact-reply-form').action = payload.reply_url;
+    document.getElementById('contact-reply-modal').style.display = 'flex';
+}
+function closeContactReplyModal() {
+    document.getElementById('contact-reply-modal').style.display = 'none';
 }
 </script>

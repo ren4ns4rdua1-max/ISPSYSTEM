@@ -43,6 +43,7 @@ Route::get('/portal/website-login', [\App\Http\Controllers\ClientPortalControlle
 Route::get('/technician/portal-login', [TechnicianDashboardController::class, 'portalLogin'])->name('technician.portalLogin');
 
 // Contact form (public)
+Route::get('/csrf-token', fn () => response()->json(['token' => csrf_token()]))->name('csrf.token');
 Route::post('/contact', [\App\Http\Controllers\ContactController::class, 'store'])->name('contact.store');
 
 Route::middleware(['auth', 'verified'])->group(function () {
@@ -76,6 +77,7 @@ Route::middleware('auth')->group(function () {
     
     // User Management Routes
     Route::resource('users', UserController::class);
+    Route::post('users/{user}/password', [UserController::class, 'updatePassword'])->name('users.updatePassword');
     
     // Subscription Rates Routes
     Route::resource('subscription-rates', SubscriptionRateController::class);
@@ -133,6 +135,7 @@ Route::resource('clients', ClientController::class);
 
     // Technician Routes
     Route::resource('technicians', TechnicianController::class);
+    Route::post('technicians/{technician}/password', [TechnicianController::class, 'updatePassword'])->name('technicians.updatePassword');
     Route::get('technicians/jobs', [TechnicianController::class, 'jobs'])->name('technicians.jobs');
     Route::get('technicians/jobs/create', [TechnicianController::class, 'createJob'])->name('technicians.create-job');
     Route::post('technicians/jobs', [TechnicianController::class, 'storeJob'])->name('technicians.store-job');
@@ -148,11 +151,15 @@ Route::resource('clients', ClientController::class);
     // Contact Messages (admin)
     Route::get('/contact-messages', [\App\Http\Controllers\ContactController::class, 'index'])->name('contact.index');
     Route::post('/contact-messages/{message}/read', [\App\Http\Controllers\ContactController::class, 'markRead'])->name('contact.markRead');
+    Route::post('/contact-messages/{message}/reply', [\App\Http\Controllers\ContactController::class, 'reply'])->name('contact.reply');
     Route::delete('/contact-messages/{message}', [\App\Http\Controllers\ContactController::class, 'destroy'])->name('contact.destroy');
 });
 
 
 require __DIR__.'/auth.php';
+
+// Public email entry for client support ticket notifications (prompts client login if signed out or logged in as another role)
+Route::get('/portal/ticket-access/{ticket}', [ClientPortalController::class, 'ticketEmailLogin'])->name('portal.ticketEmailEntry');
 
 // ── Client Portal ─────────────────────────────────────────────────────────
 Route::middleware(['auth', 'client'])->prefix('portal')->name('portal.')->group(function () {
@@ -186,6 +193,8 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/create', [\App\Http\Controllers\TechnicianSupportTicketController::class, 'create'])->name('create');
         Route::post('/', [\App\Http\Controllers\TechnicianSupportTicketController::class, 'store'])->name('store');
         Route::get('/{ticket}', [\App\Http\Controllers\TechnicianSupportTicketController::class, 'show'])->name('show');
+        Route::post('/{ticket}/save-work', [\App\Http\Controllers\TechnicianSupportTicketController::class, 'saveWork'])->name('saveWork');
+        Route::post('/{ticket}/complete', [\App\Http\Controllers\TechnicianSupportTicketController::class, 'complete'])->name('complete');
         Route::post('/{ticket}/update-status', [\App\Http\Controllers\TechnicianSupportTicketController::class, 'updateStatus'])->name('updateStatus');
         Route::post('/{ticket}/add-solution', [\App\Http\Controllers\TechnicianSupportTicketController::class, 'addSolution'])->name('addSolution');
         Route::post('/{ticket}/add-reply', [\App\Http\Controllers\TechnicianSupportTicketController::class, 'addReply'])->name('addReply');
